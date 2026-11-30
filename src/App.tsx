@@ -16,13 +16,7 @@ import {
   BUILDING_TRANSLATIONS
 } from './translations';
 import { 
-  Tent, 
-  Zap, 
-  Home, 
-  Store, 
   Scissors, 
-  Trash2, 
-  DollarSign, 
   Star, 
   Users, 
   Volume2, 
@@ -30,7 +24,6 @@ import {
   RotateCcw, 
   Award, 
   BarChart2, 
-  MapPin, 
   CheckCircle2,
   TreePine,
   ChevronRight,
@@ -41,9 +34,6 @@ import {
   Trophy,
   Sparkles,
   Compass,
-  Flame,
-  UtensilsCrossed,
-  Flag,
   Crown,
   Lock,
   Check,
@@ -227,9 +217,6 @@ const TERRAIN_META: Record<TerrainType, { label: string; emoji: string; brushBg:
     description: 'Skog och naturmark – går ej att bygga på, men ger naturlig charm och trevnad.'
   }
 };
-
-const createUniformTerrain = (cols: number, rows: number, fill: TerrainType = 'grass'): TerrainType[] =>
-  Array.from({ length: cols * rows }, () => fill);
 
 const resolveCampsiteGrid = (
   site: Pick<CampsiteLevel, 'cols' | 'rows' | 'defaultTerrain'>,
