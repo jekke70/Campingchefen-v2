@@ -1,0 +1,8 @@
+{
+  "name": "Campingchefen-v2",
+  "description": "Ett mysigt och beroendeframkallande svenskt camping-simulatorspel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

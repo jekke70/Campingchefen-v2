@@ -1,0 +1,6225 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User as FirebaseAuthUser } from 'firebase/auth';
+import { auth, googleProvider } from './firebase';
+import {
+  Language,
+  LANGUAGES,
+  getTranslation,
+  CRAZY_CAMPER_APPS_10,
+  CAMPSITE_TRANSLATIONS,
+  PROBLEM_TRANSLATIONS,
+  BUILDING_TRANSLATIONS
+} from './translations';
+import { 
+  Tent, 
+  Zap, 
+  Home, 
+  Store, 
+  Scissors, 
+  Trash2, 
+  DollarSign, 
+  Star, 
+  Users, 
+  Volume2, 
+  VolumeX, 
+  RotateCcw, 
+  Award, 
+  BarChart2, 
+  MapPin, 
+  CheckCircle2,
+  TreePine,
+  ChevronRight,
+  Info,
+  Clock,
+  Megaphone,
+  BookOpen,
+  Trophy,
+  Sparkles,
+  Compass,
+  Flame,
+  UtensilsCrossed,
+  Flag,
+  Crown,
+  Lock,
+  Check,
+  Gift,
+  Menu,
+  X,
+  ChevronDown
+} from 'lucide-react';
+
+// Types
+type TerrainType = 'grass' | 'beach' | 'water' | 'road' | 'forest';
+
+type PlotType = 'overgrown' | 'cleared' | 'tent' | 'rv' | 'service' | 'kiosk' | 'sauna' | 'golf' | 'restaurant' | 'vip' | 'shellfish' | 'spa' | 'pier' | 'canoe' | 'beachvolley';
+
+interface Plot {
+  id: number;
+  type: PlotType;
+  grassLevel: number; // 0 to 100
+  builtDay?: number;
+}
+
+type GuestType = 'tent' | 'rv' | 'family';
+
+interface ActiveGuest {
+  id: string;
+  name: string;
+  type: GuestType;
+  nightsLeft: number;
+  plotId: number;
+}
+
+interface GuestReviewItem {
+  id: string;
+  guestName: string;
+  rating: number;
+  text: string;
+  day: number;
+}
+
+interface MarketingCampaign {
+  id: string;
+  title: string;
+  cost: number;
+  durationDays: number;
+  daysRemaining: number;
+  description: string;
+  bonusGuests: number;
+  requiresRating?: number;
+}
+
+interface CampsiteLevel {
+  id: number;
+  name: string;
+  location: string;
+  cols: number;
+  rows: number;
+  backgroundImage?: string;
+  backgroundFallbackImage?: string;
+  defaultTerrain: TerrainType[];
+  clearCost: number;
+  unlockMoney: number;
+  unlockRating: number;
+  description: string;
+  imageEmoji: string;
+  isPlus: boolean;
+  mapUrl: string;
+}
+
+const DEFAULT_DALS_LANGED_TERRAIN: TerrainType[] = [
+  'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'road',
+  'forest', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'road', 'road', 'forest', 'forest', 'forest', 'forest', 'road', 'forest',
+  'water', 'forest', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'forest', 'forest', 'water',
+  'water', 'water', 'water', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'road', 'forest', 'beach', 'beach', 'forest', 'water', 'water',
+  'water', 'water', 'water', 'water', 'forest', 'grass', 'grass', 'grass', 'road', 'forest', 'beach', 'beach', 'water', 'water', 'water', 'water',
+  'water', 'water', 'water', 'water', 'forest', 'grass', 'grass', 'grass', 'road', 'forest', 'beach', 'water', 'water', 'water', 'water', 'water',
+  'water', 'water', 'water', 'water', 'grass', 'grass', 'grass', 'grass', 'grass', 'road', 'water', 'water', 'water', 'water', 'water', 'water',
+  'water', 'water', 'water', 'water', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'water', 'water', 'water', 'water', 'water', 'water',
+  'water', 'water', 'water', 'water', 'grass', 'grass', 'grass', 'forest', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water',
+  'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water'
+];
+
+const DEFAULT_VATTERN_TERRAIN: TerrainType[] = [
+  'forest', 'forest', 'forest', 'forest', 'forest', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'forest', 'forest', 'forest', 'forest', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'forest', 'forest', 'road', 'road', 'road', 'road', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest', 'forest', 'beach',
+  'forest', 'road', 'road', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'beach',
+  'forest', 'road', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'beach', 'water',
+  'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'water', 'water', 'water',
+  'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'grass', 'grass', 'grass', 'beach', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water',
+  'grass', 'grass', 'beach', 'beach', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water'
+];
+
+const DEFAULT_NORRA_OLAND_TERRAIN: TerrainType[] = [
+  'water', 'water', 'water', 'water', 'water', 'water', 'beach', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'water', 'beach', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'road',
+  'water', 'water', 'water', 'water', 'water', 'beach', 'beach', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest', 'road', 'road', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'beach', 'beach', 'grass', 'grass', 'grass', 'grass', 'grass', 'road', 'road', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'beach', 'beach', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'beach', 'beach', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'beach', 'beach', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'water', 'beach', 'beach', 'beach', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'water', 'water', 'beach', 'beach', 'beach', 'beach', 'grass', 'grass', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'beach', 'beach', 'beach', 'beach', 'forest', 'forest', 'forest'
+];
+
+const DEFAULT_KOSTERHAVET_TERRAIN: TerrainType[] = [
+  'forest', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'road', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'water', 'water', 'water', 'water',
+  'forest', 'road', 'road', 'road', 'road', 'forest', 'forest', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'forest', 'road', 'road', 'road', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest', 'water', 'water',
+  'forest', 'forest', 'forest', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'water', 'water',
+  'forest', 'forest', 'forest', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'water', 'water', 'water',
+  'water', 'forest', 'forest', 'forest', 'forest', 'forest', 'grass', 'grass', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water',
+  'water', 'water', 'water', 'forest', 'forest', 'forest', 'forest', 'beach', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water',
+  'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water',
+  'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water'
+];
+
+const DEFAULT_BOTTENVIKEN_TERRAIN: TerrainType[] = [
+  'forest', 'forest', 'forest', 'forest', 'forest', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'forest', 'forest', 'forest', 'road', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'forest', 'road', 'road', 'road', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'forest', 'road', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'beach',
+  'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'beach', 'water',
+  'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'water', 'water', 'water',
+  'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'grass', 'grass', 'beach', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'beach', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water'
+];
+
+const DEFAULT_BOHUS_TERRAIN: TerrainType[] = [
+  'water', 'water', 'water', 'water', 'water', 'water', 'water', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'water', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'road',
+  'water', 'water', 'water', 'water', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'road', 'road', 'road', 'road', 'forest',
+  'water', 'water', 'water', 'water', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'forest', 'forest', 'beach', 'beach', 'forest', 'forest', 'forest', 'water', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water'
+];
+
+const TERRAIN_META: Record<TerrainType, { label: string; emoji: string; brushBg: string; overlayTint: string; description: string }> = {
+  grass: {
+    label: 'Gräs',
+    emoji: '🟩',
+    brushBg: 'bg-emerald-100 text-emerald-900 border-emerald-400',
+    overlayTint: 'bg-emerald-500/40',
+    description: 'Gräsyta – här får du bygga campingtomter, stugor, servicehus, reception, restaurang och aktiviteter.'
+  },
+  water: {
+    label: 'Vatten',
+    emoji: '🌊',
+    brushBg: 'bg-sky-100 text-sky-900 border-sky-400',
+    overlayTint: 'bg-sky-500/45',
+    description: 'Vatten – här får du endast bygga vattenobjekt som brygga, kanotuthyrning och bastuflotte.'
+  },
+  beach: {
+    label: 'Strand',
+    emoji: '🏖️',
+    brushBg: 'bg-amber-100 text-amber-900 border-amber-400',
+    overlayTint: 'bg-amber-300/50',
+    description: 'Sandstrand – ger naturlig +trevnad och tillåter endast strandaktiviteter som beachvolley, minigolf och kiosk.'
+  },
+  road: {
+    label: 'Väg',
+    emoji: '🛣️',
+    brushBg: 'bg-stone-200 text-stone-900 border-stone-400',
+    overlayTint: 'bg-stone-700/50',
+    description: 'Infartsväg och vändplan – går ej att bygga på, fungerar som campingens väg.'
+  },
+  forest: {
+    label: 'Skog',
+    emoji: '🌲',
+    brushBg: 'bg-green-100 text-green-950 border-green-500',
+    overlayTint: 'bg-green-900/50',
+    description: 'Skog och naturmark – går ej att bygga på, men ger naturlig charm och trevnad.'
+  }
+};
+
+const createUniformTerrain = (cols: number, rows: number, fill: TerrainType = 'grass'): TerrainType[] =>
+  Array.from({ length: cols * rows }, () => fill);
+
+const resolveCampsiteGrid = (
+  site: Pick<CampsiteLevel, 'cols' | 'rows' | 'defaultTerrain'>,
+  customTerrain?: TerrainType[]
+): { cols: number; rows: number; total: number; terrain: TerrainType[] } => {
+  const source = customTerrain && customTerrain.length > 0 ? customTerrain : site.defaultTerrain;
+  const cols = site.cols;
+  // Auto-reconcile 144-cell custom terrain on a 16-col grid to 16×9
+  const rows = cols === 16 && source.length === 144 ? 9 : site.rows;
+  const total = cols * rows;
+  const terrain: TerrainType[] = Array.from({ length: total }, (_, idx) => source[idx] ?? 'grass');
+  return { cols, rows, total, terrain };
+};
+
+const createInitialPlotsForCampsite = (cols: number, rows: number, terrainMap: TerrainType[]): Plot[] => {
+  const totalPlots = cols * rows;
+  const initial: Plot[] = [];
+  for (let i = 0; i < totalPlots; i++) {
+    const terrain = terrainMap[i] ?? 'grass';
+    const isNonGrass = terrain !== 'grass';
+    initial.push({
+      id: i,
+      type: isNonGrass ? 'cleared' : 'overgrown',
+      grassLevel: isNonGrass ? 0 : Math.floor(Math.random() * 30) + 40
+    });
+  }
+  return initial;
+};
+
+const CAMPSITES: CampsiteLevel[] = [
+  { 
+    id: 1, 
+    name: 'Råvarpen & Dalslands Kanal', 
+    location: 'Dals Långed', 
+    cols: 16, 
+    rows: 10, 
+    backgroundImage: '/maps/hogsbyn.jpg',
+    backgroundFallbackImage: '/maps/hogsbyn.png',
+    defaultTerrain: DEFAULT_DALS_LANGED_TERRAIN,
+    clearCost: 300, 
+    unlockMoney: 0, 
+    unlockRating: 1.0, 
+    description: 'Lugn insjöcamping vid Dalslands kanal med skog, kanoter och mysiga tält- och husbilsplatser.', 
+    imageEmoji: '🌲', 
+    isPlus: false,
+    mapUrl: 'https://crazycamper.org'
+  },
+  { 
+    id: 2, 
+    name: 'Vätterns Strand', 
+    location: 'Gränna', 
+    cols: 16, 
+    rows: 10, 
+    backgroundImage: '/maps/vatten_strand.jpg',
+    defaultTerrain: DEFAULT_VATTERN_TERRAIN,
+    clearCost: 300, 
+    unlockMoney: 15000, 
+    unlockRating: 3.0, 
+    description: 'Klassisk sommarcamping vid Vättern med utsikt mot Visingsö, polkagrisar och många barnfamiljer.', 
+    imageEmoji: '☀️', 
+    isPlus: false,
+    mapUrl: 'https://crazycamper.org'
+  },
+  { 
+    id: 3, 
+    name: 'Norra Ölands Sandstrand', 
+    location: 'Böda', 
+    cols: 16, 
+    rows: 10, 
+    backgroundImage: '/maps/norra_oland.jpg',
+    defaultTerrain: DEFAULT_NORRA_OLAND_TERRAIN,
+    clearCost: 500, 
+    unlockMoney: 35000, 
+    unlockRating: 3.5, 
+    description: 'Milslång sandstrand, tallskog och högt tryck på glasskiosk, elplatser och servicehus under högsommaren.', 
+    imageEmoji: '🏖️', 
+    isPlus: false,
+    mapUrl: 'https://crazycamper.org'
+  },
+  { 
+    id: 4, 
+    name: 'Kosterhavet & Granitklipporna', 
+    location: 'Strömstad', 
+    cols: 16, 
+    rows: 10, 
+    backgroundImage: '/maps/kosterhavet.jpg',
+    defaultTerrain: DEFAULT_KOSTERHAVET_TERRAIN,
+    clearCost: 650, 
+    unlockMoney: 65000, 
+    unlockRating: 4.0, 
+    description: 'Exklusiv västkustresort vid Kosterhavet med dyra markarbeten på granit, kräsna husbilsgäster och krav på Skaldjursrestaurang & VIP-platser.', 
+    imageEmoji: '⚓', 
+    isPlus: true,
+    mapUrl: 'https://crazycamper.org'
+  },
+  { 
+    id: 5, 
+    name: 'Bottenvikens Riviera', 
+    location: 'Piteå', 
+    cols: 16, 
+    rows: 10, 
+    backgroundImage: '/maps/bottenviken.jpg',
+    defaultTerrain: DEFAULT_BOTTENVIKEN_TERRAIN,
+    clearCost: 800, 
+    unlockMoney: 110000, 
+    unlockRating: 4.3, 
+    description: 'Sveriges nordligaste femstjärniga sommarresort med midnattssol, äventyrsgolf, Spa & utomhuspool och enorma gästflöden.', 
+    imageEmoji: '☀️', 
+    isPlus: true,
+    mapUrl: 'https://crazycamper.org'
+  },
+  { 
+    id: 6, 
+    name: 'Bohus & Västerhavet', 
+    location: 'Bohuslän', 
+    cols: 16, 
+    rows: 10, 
+    backgroundImage: '/maps/bohus.jpg',
+    defaultTerrain: DEFAULT_BOHUS_TERRAIN,
+    clearCost: 900, 
+    unlockMoney: 145000, 
+    unlockRating: 4.5, 
+    description: 'Solsäkra granitklippor, skärgårdsöar och exklusiva havsnära tomter mitt i Bohusläns vackraste kustband.', 
+    imageEmoji: '🦞', 
+    isPlus: true,
+    mapUrl: 'https://crazycamper.org'
+  },
+];
+
+// Dynamic starting capital adapted to target campsite & season prices:
+// (3 × clear plot) + (2 × tent plot) + (1 × electric RV plot) + 1 500 kr buffer, rounded to nearest 100 kr
+const calculateNextLevelStartingCapital = (
+  site: CampsiteLevel,
+  targetSeason: number,
+  plusActive = false
+): number => {
+  const factor = Math.min(1.8, Math.pow(1.10, targetSeason - 1));
+  const baseClear = site.id === 3 ? 500 : site.clearCost;
+  const clearCostScaled = Math.round(baseClear * factor);
+  const tentCostScaled = Math.round(400 * factor);
+  const rvCostScaled = Math.round(900 * factor);
+  const rawBase = 3 * clearCostScaled + 2 * tentCostScaled + 1 * rvCostScaled + 1500;
+  const withPlus = plusActive ? rawBase * 1.15 : rawBase;
+  return Math.round(withPlus / 100) * 100;
+};
+
+// Reserved bottom-right corner of the game map for the fixed "Klipp gräs" button (non-editable)
+const MOW_BUTTON_ZONE_COLS = 4;
+const MOW_BUTTON_ZONE_ROWS = 1;
+const isMowButtonZoneCell = (plotId: number, cols: number, rows: number): boolean => {
+  const row = Math.floor(plotId / cols);
+  const col = plotId % cols;
+  return row >= rows - MOW_BUTTON_ZONE_ROWS && col >= cols - MOW_BUTTON_ZONE_COLS;
+};
+
+const isCurrentCrazyCamperApp = (appId: string): boolean => {
+  if (typeof window === 'undefined') return appId === 'campingchefen';
+  const hostname = window.location.hostname.toLowerCase();
+
+  const isCampsiteHost = hostname.startsWith('app.') || hostname.includes('campsite');
+  const isHelgHost = hostname.startsWith('slumpa.') || hostname.includes('slumpa') || hostname.includes('helg');
+  const isQuizHost = hostname.startsWith('quiz.') || hostname.includes('quiz');
+  const isPackaHost = hostname.startsWith('packnsurvive.') || hostname.includes('packnsurvive') || hostname.includes('packa');
+  const isCampingCheckHost = hostname.startsWith('campingcheck.') || hostname.includes('campingcheck');
+  const isLastviktHost = hostname.startsWith('lastvikt.') || hostname.includes('lastvikt');
+  const isKoketHost = hostname.startsWith('koket.') || hostname.includes('koket');
+  const isDagbokHost = hostname.startsWith('dagbok.') || hostname.includes('dagbok');
+  const isBatteriHost = hostname.startsWith('batteri.') || hostname.includes('batteri');
+
+  if (appId === 'campsite-swe') return isCampsiteHost;
+  if (appId === 'helgresan') return isHelgHost;
+  if (appId === 'quiz') return isQuizHost;
+  if (appId === 'packa') return isPackaHost;
+  if (appId === 'campingcheck') return isCampingCheckHost;
+  if (appId === 'lastvikt') return isLastviktHost;
+  if (appId === 'campingkoket') return isKoketHost;
+  if (appId === 'resedagboken') return isDagbokHost;
+  if (appId === 'batterikalkylator') return isBatteriHost;
+  if (appId === 'campingchefen') {
+    return (
+      hostname.startsWith('campingchefen.') ||
+      hostname.includes('campingchefen') ||
+      (!isCampsiteHost &&
+        !isHelgHost &&
+        !isQuizHost &&
+        !isPackaHost &&
+        !isCampingCheckHost &&
+        !isLastviktHost &&
+        !isKoketHost &&
+        !isDagbokHost &&
+        !isBatteriHost)
+    );
+  }
+  return false;
+};
+
+type ProblemSceneKey =
+  | 'power'
+  | 'mud'
+  | 'toilet'
+  | 'mosquito'
+  | 'dog'
+  | 'flood'
+  | 'wifi'
+  | 'sewage'
+  | 'grill';
+
+interface GuestProblem {
+  id: string;
+  sceneKey: ProblemSceneKey;
+  icon: string;
+  title: string;
+  description: string;
+  options: {
+    text: string;
+    cost: number;
+    effectDescription: string;
+    resolve: () => void;
+  }[];
+}
+
+interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  unlocked: boolean;
+}
+
+// Sound effects using Web Audio API
+class SoundFX {
+  private ctx: AudioContext | null = null;
+  public enabled: boolean = true;
+
+  private init() {
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  playCash() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(523.25, now);
+    osc.frequency.setValueAtTime(659.25, now + 0.08);
+    osc.frequency.setValueAtTime(783.99, now + 0.16);
+    osc.frequency.setValueAtTime(1046.50, now + 0.24);
+
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.5);
+  }
+
+  playBuild() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(440, now + 0.2);
+
+    gain.gain.setValueAtTime(0.3, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
+
+  playMow() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const bufferSize = this.ctx.sampleRate * 0.4;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(300, now);
+    filter.Q.setValueAtTime(3, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.linearRampToValueAtTime(0.01, now + 0.4);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    noise.start(now);
+  }
+
+  playAlert() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.setValueAtTime(554.37, now + 0.1);
+
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
+}
+
+const soundFX = new SoundFX();
+
+type CardinalDir = 'top' | 'bottom' | 'left' | 'right';
+
+interface WaterBridgeSegment {
+  from: CardinalDir;
+  to: CardinalDir;
+}
+
+interface TerrainAutoTileCellMeta {
+  shoreBridgeDir: CardinalDir | null;
+  waterBridgeSegments: WaterBridgeSegment[];
+  waterPierFromDir: CardinalDir | null;
+  isIslandLand: boolean;
+}
+
+const computeTerrainAutoTileMeta = (
+  terrainArr: TerrainType[],
+  cols: number,
+  rows: number
+): TerrainAutoTileCellMeta[] => {
+  const total = cols * rows;
+  const result: TerrainAutoTileCellMeta[] = Array.from({ length: total }, () => ({
+    shoreBridgeDir: null,
+    waterBridgeSegments: [],
+    waterPierFromDir: null,
+    isIslandLand: false
+  }));
+
+  const isLand = (t: TerrainType | undefined) => t !== undefined && t !== 'water';
+  const compIds = new Int32Array(total).fill(-1);
+  const compCells: number[][] = [];
+
+  for (let i = 0; i < total; i++) {
+    if (!isLand(terrainArr[i]) || compIds[i] !== -1) continue;
+    const compId = compCells.length;
+    const cells: number[] = [];
+    const queue: number[] = [i];
+    compIds[i] = compId;
+
+    for (let q = 0; q < queue.length; q++) {
+      const cur = queue[q];
+      cells.push(cur);
+      const r = Math.floor(cur / cols);
+      const c = cur % cols;
+      const neighbors: number[] = [];
+      if (r > 0) neighbors.push(cur - cols);
+      if (r < rows - 1) neighbors.push(cur + cols);
+      if (c > 0) neighbors.push(cur - 1);
+      if (c < cols - 1) neighbors.push(cur + 1);
+      for (const nb of neighbors) {
+        if (isLand(terrainArr[nb]) && compIds[nb] === -1) {
+          compIds[nb] = compId;
+          queue.push(nb);
+        }
+      }
+    }
+    compCells.push(cells);
+  }
+
+  if (compCells.length <= 1) {
+    return result;
+  }
+
+  let mainCompId = 0;
+  for (let i = 1; i < compCells.length; i++) {
+    if (compCells[i].length > compCells[mainCompId].length) {
+      mainCompId = i;
+    }
+  }
+
+  const dirBetween = (fromIdx: number, toIdx: number): CardinalDir => {
+    const diff = toIdx - fromIdx;
+    if (diff === -cols) return 'top';
+    if (diff === cols) return 'bottom';
+    if (diff === -1) return 'left';
+    return 'right';
+  };
+
+  for (let cId = 0; cId < compCells.length; cId++) {
+    if (cId === mainCompId) continue;
+    const islandCells = compCells[cId];
+    const hasGrassOrBeach = islandCells.some(
+      idx => terrainArr[idx] === 'grass' || terrainArr[idx] === 'beach'
+    );
+    if (!hasGrassOrBeach) continue;
+
+    for (const idx of islandCells) {
+      result[idx].isIslandLand = true;
+    }
+
+    // BFS across water tiles from island shore to nearest non-island land tile
+    const dist = new Int32Array(total).fill(-1);
+    const parent = new Int32Array(total).fill(-1);
+    const bfsQueue: number[] = [];
+
+    for (const idx of islandCells) {
+      dist[idx] = 0;
+      bfsQueue.push(idx);
+    }
+
+    let hitLandIdx = -1;
+    let lastWaterIdx = -1;
+
+    for (let q = 0; q < bfsQueue.length; q++) {
+      const cur = bfsQueue[q];
+      if (dist[cur] >= 6) continue;
+      const r = Math.floor(cur / cols);
+      const c = cur % cols;
+      const neighbors: number[] = [];
+      if (r > 0) neighbors.push(cur - cols);
+      if (r < rows - 1) neighbors.push(cur + cols);
+      if (c > 0) neighbors.push(cur - 1);
+      if (c < cols - 1) neighbors.push(cur + 1);
+
+      for (const nb of neighbors) {
+        if (terrainArr[nb] === 'water') {
+          if (dist[nb] === -1) {
+            dist[nb] = dist[cur] + 1;
+            parent[nb] = cur;
+            bfsQueue.push(nb);
+          }
+        } else if (compIds[nb] !== cId && dist[cur] >= 1) {
+          hitLandIdx = nb;
+          lastWaterIdx = cur;
+          break;
+        }
+      }
+      if (hitLandIdx !== -1) break;
+    }
+
+    if (hitLandIdx !== -1 && lastWaterIdx !== -1) {
+      const path: number[] = [hitLandIdx];
+      let walk = lastWaterIdx;
+      while (walk !== -1) {
+        path.push(walk);
+        walk = parent[walk];
+      }
+      path.reverse(); // [islandShore, w1, ..., wK, hitLandIdx]
+
+      if (path.length >= 3) {
+        const islandShore = path[0];
+        const firstWater = path[1];
+        const lastWater = path[path.length - 2];
+        const mainlandShore = path[path.length - 1];
+
+        result[islandShore].shoreBridgeDir = dirBetween(islandShore, firstWater);
+        result[mainlandShore].shoreBridgeDir = dirBetween(mainlandShore, lastWater);
+
+        for (let p = 1; p < path.length - 1; p++) {
+          const wIdx = path[p];
+          const fromDir = dirBetween(wIdx, path[p - 1]);
+          const toDir = dirBetween(wIdx, path[p + 1]);
+          result[wIdx].waterBridgeSegments.push({ from: fromDir, to: toDir });
+        }
+      }
+    } else {
+      // Far offshore island: add a cozy wooden pier pointing toward the mainland center
+      const mainCells = compCells[mainCompId];
+      let mainSumR = 0;
+      let mainSumC = 0;
+      for (const mIdx of mainCells) {
+        mainSumR += Math.floor(mIdx / cols);
+        mainSumC += mIdx % cols;
+      }
+      const targetR = mainSumR / Math.max(1, mainCells.length);
+      const targetC = mainSumC / Math.max(1, mainCells.length);
+
+      let bestShore = -1;
+      let bestWater = -1;
+      let bestScore = Infinity;
+
+      for (const idx of islandCells) {
+        const r = Math.floor(idx / cols);
+        const c = idx % cols;
+        const candidates: number[] = [];
+        if (r > 0) candidates.push(idx - cols);
+        if (r < rows - 1) candidates.push(idx + cols);
+        if (c > 0) candidates.push(idx - 1);
+        if (c < cols - 1) candidates.push(idx + 1);
+        for (const w of candidates) {
+          if (terrainArr[w] !== 'water') continue;
+          const wr = Math.floor(w / cols);
+          const wc = w % cols;
+          const score = (wr - targetR) * (wr - targetR) + (wc - targetC) * (wc - targetC);
+          if (score < bestScore) {
+            bestScore = score;
+            bestShore = idx;
+            bestWater = w;
+          }
+        }
+      }
+
+      if (bestShore !== -1 && bestWater !== -1) {
+        result[bestShore].shoreBridgeDir = dirBetween(bestShore, bestWater);
+        result[bestWater].waterPierFromDir = dirBetween(bestWater, bestShore);
+      }
+    }
+  }
+
+  return result;
+};
+
+const BridgePlanksOverlay: React.FC<{
+  shoreBridgeDir: CardinalDir | null;
+  waterBridgeSegments: WaterBridgeSegment[];
+  waterPierFromDir: CardinalDir | null;
+}> = ({ shoreBridgeDir, waterBridgeSegments, waterPierFromDir }) => {
+  if (!shoreBridgeDir && waterBridgeSegments.length === 0 && !waterPierFromDir) {
+    return null;
+  }
+
+  const renderArm = (dir: CardinalDir, key: string, lengthPct = 56) => {
+    const isVert = dir === 'top' || dir === 'bottom';
+    const x = isVert ? 36 : dir === 'left' ? 0 : 100 - lengthPct;
+    const y = !isVert ? 36 : dir === 'top' ? 0 : 100 - lengthPct;
+    const w = isVert ? 28 : lengthPct;
+    const h = isVert ? lengthPct : 28;
+    const plankCount = Math.max(3, Math.round(lengthPct / 13));
+
+    return (
+      <g key={key}>
+        {/* Shadow on water */}
+        <rect x={x + 2} y={y + 3} width={w} height={h} rx={2} fill="rgba(15, 23, 42, 0.28)" />
+        {/* Main weathered timber deck */}
+        <rect x={x} y={y} width={w} height={h} rx={1.5} fill="#b57c4a" stroke="#5c3a21" strokeWidth="1.8" />
+        {/* Side wooden rails */}
+        {isVert ? (
+          <>
+            <line x1={x + 2.5} y1={y} x2={x + 2.5} y2={y + h} stroke="#7c4d2b" strokeWidth="2.2" />
+            <line x1={x + w - 2.5} y1={y} x2={x + w - 2.5} y2={y + h} stroke="#7c4d2b" strokeWidth="2.2" />
+          </>
+        ) : (
+          <>
+            <line x1={x} y1={y + 2.5} x2={x + w} y2={y + 2.5} stroke="#7c4d2b" strokeWidth="2.2" />
+            <line x1={x} y1={y + h - 2.5} x2={x + w} y2={y + h - 2.5} stroke="#7c4d2b" strokeWidth="2.2" />
+          </>
+        )}
+        {/* Cross plank slats */}
+        {Array.from({ length: plankCount }).map((_, idx) => {
+          const offset = ((idx + 1) / (plankCount + 1)) * lengthPct;
+          return isVert ? (
+            <line
+              key={idx}
+              x1={x + 2}
+              y1={y + offset}
+              x2={x + w - 2}
+              y2={y + offset}
+              stroke="#6b4226"
+              strokeWidth="1.4"
+            />
+          ) : (
+            <line
+              key={idx}
+              x1={x + offset}
+              y1={y + 2}
+              x2={x + offset}
+              y2={y + h - 2}
+              stroke="#6b4226"
+              strokeWidth="1.4"
+            />
+          );
+        })}
+      </g>
+    );
+  };
+
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      className="absolute inset-0 w-full h-full pointer-events-none z-[2]"
+      aria-hidden="true"
+    >
+      {shoreBridgeDir && renderArm(shoreBridgeDir, `shore-${shoreBridgeDir}`, 36)}
+      {waterPierFromDir && (
+        <>
+          {renderArm(waterPierFromDir, `pier-${waterPierFromDir}`, 64)}
+          {waterPierFromDir === 'left' && (
+            <circle cx="64" cy="36" r="3.8" fill="#4a2c18" stroke="#d4a373" strokeWidth="1" />
+          )}
+          {waterPierFromDir === 'right' && (
+            <circle cx="36" cy="36" r="3.8" fill="#4a2c18" stroke="#d4a373" strokeWidth="1" />
+          )}
+          {waterPierFromDir === 'top' && (
+            <circle cx="36" cy="64" r="3.8" fill="#4a2c18" stroke="#d4a373" strokeWidth="1" />
+          )}
+          {waterPierFromDir === 'bottom' && (
+            <circle cx="36" cy="36" r="3.8" fill="#4a2c18" stroke="#d4a373" strokeWidth="1" />
+          )}
+        </>
+      )}
+      {waterBridgeSegments.map((seg, idx) => (
+        <g key={`seg-${idx}`}>
+          {renderArm(seg.from, `from-${idx}`, 64)}
+          {renderArm(seg.to, `to-${idx}`, 64)}
+          {/* Center junction posts */}
+          <circle cx="36" cy="36" r="3" fill="#4a2c18" />
+          <circle cx="64" cy="64" r="3" fill="#4a2c18" />
+        </g>
+      ))}
+    </svg>
+  );
+};
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+export default function App() {
+  // Multi-language (i18n) state persisted in localStorage
+  const [language, setLanguage] = useState<Language>(() => {
+    try {
+      const saved = localStorage.getItem('campingchefen_language') as Language | null;
+      if (saved && LANGUAGES.some(l => l.code === saved)) return saved;
+    } catch {}
+    return 'sv';
+  });
+  const [isLangMenuOpen, setIsLangMenuOpen] = useState<boolean>(false);
+  const t = useMemo(() => getTranslation(language), [language]);
+  const currentLangOption = LANGUAGES.find(l => l.code === language) || LANGUAGES[0];
+  const getTerrainLabel = (tt: TerrainType): string => {
+    if (tt === 'grass') return t.grassLabel;
+    if (tt === 'beach') return t.beachLabel;
+    if (tt === 'water') return t.waterLabel;
+    if (tt === 'road') return t.roadLabel;
+    return t.forestLabel;
+  };
+  useEffect(() => {
+    try {
+      localStorage.setItem('campingchefen_language', language);
+      document.documentElement.lang = language;
+    } catch {}
+  }, [language]);
+
+  // Game state
+  const [day, setDay] = useState<number>(1);
+  const [season, setSeason] = useState<number>(1);
+  const [isPlusUnlocked, setIsPlusUnlocked] = useState<boolean>(false);
+  const [plusCodeInput, setPlusCodeInput] = useState<string>('');
+  const [plusCodeError, setPlusCodeError] = useState<string | null>(null);
+  const [showPlusModal, setShowPlusModal] = useState<boolean>(false);
+  const [showThankYouModal, setShowThankYouModal] = useState<boolean>(false);
+  const [showEcosystemModal, setShowEcosystemModal] = useState<boolean>(false);
+  const [showPrivacyModal, setShowPrivacyModal] = useState<boolean>(false);
+  const [showTermsModal, setShowTermsModal] = useState<boolean>(false);
+  const ADMIN_EMAIL = 'jerker70@gmail.com';
+  const [user, setUser] = useState<FirebaseAuthUser | null>(null);
+  const [authInProgress, setAuthInProgress] = useState<boolean>(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const isAdmin = Boolean(user && user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL);
+  const [showAdminModal, setShowAdminModal] = useState<boolean>(false);
+  const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
+  const [terrainEditorWarning, setTerrainEditorWarning] = useState<string | null>(null);
+  const [hoveredTerrainPlotId, setHoveredTerrainPlotId] = useState<number | null>(null);
+  const [isMowingAnimation, setIsMowingAnimation] = useState<boolean>(false);
+  const [activeMowPlotId, setActiveMowPlotId] = useState<number | null>(null);
+  const [animatingPlotId, setAnimatingPlotId] = useState<number | null>(null);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
+  const [insufficientFundsWarning, setInsufficientFundsWarning] = useState<string | null>(null);
+  const [problemWarning, setProblemWarning] = useState<string | null>(null);
+  const [softLockDismissed, setSoftLockDismissed] = useState<boolean>(false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isAppInstalled, setIsAppInstalled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true
+    );
+  });
+  const [showInstallGuideModal, setShowInstallGuideModal] = useState<boolean>(false);
+
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
+  const isIOSDevice =
+    /iphone|ipad|ipod/.test(ua) ||
+    (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroidDevice = /android/.test(ua);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mediaQuery = window.matchMedia('(display-mode: standalone)');
+    const syncStandalone = () => {
+      const standalone =
+        mediaQuery.matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+      setIsAppInstalled(standalone);
+    };
+    syncStandalone();
+
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const handleAppInstalled = () => {
+      setIsAppInstalled(true);
+      setDeferredInstallPrompt(null);
+      setShowInstallGuideModal(false);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    mediaQuery.addEventListener?.('change', syncStandalone);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+      mediaQuery.removeEventListener?.('change', syncStandalone);
+    };
+  }, []);
+
+  const handleInstallAppClick = async () => {
+    setIsMobileMenuOpen(false);
+    if (deferredInstallPrompt) {
+      try {
+        await deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === 'accepted') {
+          setIsAppInstalled(true);
+        }
+      } catch {
+        setShowInstallGuideModal(true);
+      } finally {
+        setDeferredInstallPrompt(null);
+      }
+      return;
+    }
+    setShowInstallGuideModal(true);
+  };
+  const mapGridRef = useRef<HTMLDivElement | null>(null);
+  const [popoverRect, setPopoverRect] = useState<{ left: number; top: number; bottom: number; width: number; height: number } | null>(null);
+  const getSiteGridStorageKey = (siteId: number) => `campingchefen_grid_${siteId}`;
+  const [terrainBySite, setTerrainBySite] = useState<Record<number, TerrainType[]>>(() => {
+    const initial: Record<number, TerrainType[]> = {};
+    try {
+      // Remove legacy shared global terrain key so edits can never leak across campsites
+      localStorage.removeItem('campingchefen_terrain_by_site_v1');
+      localStorage.removeItem('campingchefen_dals_langed_terrain_v1');
+    } catch (e) {}
+    CAMPSITES.forEach(site => {
+      initial[site.id] = resolveCampsiteGrid(site).terrain;
+      try {
+        const savedSiteGrid = localStorage.getItem(getSiteGridStorageKey(site.id));
+        if (savedSiteGrid) {
+          const parsed = JSON.parse(savedSiteGrid);
+          if (Array.isArray(parsed) && (parsed.length === site.cols * site.rows || (site.cols === 16 && parsed.length === 144))) {
+            initial[site.id] = resolveCampsiteGrid(site, parsed).terrain;
+          }
+        }
+      } catch (e) {}
+    });
+    return initial;
+  });
+  const [isTerrainEditMode, setIsTerrainEditMode] = useState<boolean>(false);
+  const [activeTerrainBrush, setActiveTerrainBrush] = useState<TerrainType>('grass');
+  const [isPaintingTerrain, setIsPaintingTerrain] = useState<boolean>(false);
+  const [terrainCopied, setTerrainCopied] = useState<boolean>(false);
+
+  // Starting capital with +15% Plus bonus if unlocked
+  const baseStartingCapital = 5000;
+  const initialCapital = isPlusUnlocked ? Math.round(baseStartingCapital * 1.15) : baseStartingCapital;
+
+  const [money, setMoney] = useState<number>(initialCapital);
+  const [rating, setRating] = useState<number>(1.5);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [currentCampsiteId, setCurrentCampsiteId] = useState<number>(1);
+  
+  const currentCampsite = CAMPSITES.find(c => c.id === currentCampsiteId) || CAMPSITES[0];
+  const activeGrid = resolveCampsiteGrid(currentCampsite, terrainBySite[currentCampsite.id]);
+  const activeTerrain = activeGrid.terrain;
+  const activeHasWater = activeTerrain.includes('water');
+  const terrainAutoTileMeta = useMemo(
+    () => computeTerrainAutoTileMeta(activeTerrain, activeGrid.cols, activeGrid.rows),
+    [activeTerrain, activeGrid.cols, activeGrid.rows]
+  );
+
+  // Difficulty scaling factors
+  const revenueFactor = Math.max(0.55, Math.pow(0.92, season - 1));
+  const costFactor = Math.min(1.8, Math.pow(1.10, season - 1));
+  const unlockRequirementMultiplier = 1 + (season - 1) * 0.25;
+
+  // Plots based on current campsite dimensions
+  const [plots, setPlots] = useState<Plot[]>(() =>
+    createInitialPlotsForCampsite(activeGrid.cols, activeGrid.rows, activeTerrain)
+  );
+
+  const [guests, setGuests] = useState<ActiveGuest[]>([]);
+  const [reviewsList, setReviewsList] = useState<GuestReviewItem[]>([]);
+  const [campaigns, setCampaigns] = useState<MarketingCampaign[]>([]);
+  
+  const [selectedPlotId, setSelectedPlotId] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<'camping' | 'reception' | 'map' | 'marketing' | 'reviews' | 'stats' | 'achievements' | 'help'>('camping');
+  
+  // Modals
+  const [currentProblem, setCurrentProblem] = useState<GuestProblem | null>(null);
+  const lastProblemSceneRef = useRef<ProblemSceneKey | null>(null);
+  const [problemResultMsg, setProblemResultMsg] = useState<string | null>(null);
+  const [overnightSummary, setOvernightSummary] = useState<{
+    income: number;
+    kioskBonus: number;
+    newGuestsCount: number;
+    departedCount: number;
+    reviews: string[];
+    morningEventTitle: string;
+    morningEventDesc: string;
+  } | null>(null);
+
+  // Milestones & Victory
+  const [milestones, setMilestones] = useState({
+    m2: false,
+    m3: false,
+    m4: false,
+    m5: false
+  });
+  const [showVictoryModal, setShowVictoryModal] = useState<boolean>(false);
+  const [pendingNextCampsite, setPendingNextCampsite] = useState<CampsiteLevel | null>(null);
+  const [goalPopupDismissedSiteId, setGoalPopupDismissedSiteId] = useState<number | null>(null);
+  const [hasRestoredSave, setHasRestoredSave] = useState<boolean>(false);
+  const [lastProblemDay, setLastProblemDay] = useState<number>(-99);
+
+  // Event log feed
+  const [eventLog, setEventLog] = useState<{ id: string; text: string; time: string; type: 'info' | 'success' | 'warning' }[]>([
+    { id: '1', text: `Välkommen till Campingchefen (Säsong ${season})! Du driver nu ${currentCampsite.name}.`, time: 'Dag 1', type: 'info' }
+  ]);
+
+  const [achievements, setAchievements] = useState<Achievement[]>([
+    { id: 'first_clear', title: 'Första spadtaget', description: 'Röj din första igenvuxna ruta.', icon: '🌱', unlocked: false },
+    { id: 'first_build', title: 'Campare välkommen', description: 'Bygg din första tält- eller ställplats.', icon: '⛺', unlocked: false },
+    { id: 'service_ready', title: 'Modern bekvämlighet', description: 'Bygg ett servicehus för gästernas trevnad.', icon: '🚿', unlocked: false },
+    { id: 'rating_3', title: 'Populärt ställe', description: 'Uppnå 3.0 ⭐ i campingbetyg.', icon: '⭐', unlocked: false },
+    { id: 'rating_5', title: 'Sveriges Pärla', description: 'Uppnå maximala 5.0 ⭐ i campingbetyg.', icon: '🏆', unlocked: false },
+    { id: 'rich_chef', title: 'Campingmiljonär', description: 'Samla ihop 1 000 000 kr i kassan.', icon: '💰', unlocked: false },
+    { id: 'season_master', title: 'Säsongsstjärna', description: 'Nå Säsong 2 eller högre i Prestige-läget.', icon: '🔄', unlocked: false },
+    { id: 'expansion', title: 'Ny Horizont', description: 'Flytta till en ny större campingplats i Sverige.', icon: '🗺️', unlocked: false }
+  ]);
+
+  const [stats, setStats] = useState({
+    totalEarned: 0,
+    guestsHosted: 0,
+    plotsCleared: 0,
+    timesMowed: 0,
+    problemsSolved: 0,
+    campsitesUnlocked: 1
+  });
+
+  // Load from localStorage on mount & handle Stripe payment return (?pro=success)
+  useEffect(() => {
+    const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const isProSuccess = urlParams?.get('pro') === 'success';
+
+    let initialPlus = localStorage.getItem('campingchefen_plus_unlocked') === 'true';
+
+    const saved = localStorage.getItem('campingchefen_save_v6');
+    if (saved) {
+      try {
+        const data = JSON.parse(saved);
+        setDay(data.day ?? 1);
+        setMoney(Math.max(0, data.money ?? 5000));
+        setRating(data.rating ?? 1.5);
+        setSeason(data.season ?? 1);
+        const loadedSiteId = data.currentCampsiteId ?? 1;
+        setCurrentCampsiteId(loadedSiteId);
+        if (data.isPlusUnlocked) initialPlus = true;
+        if (data.plots) {
+          const loadedSite = CAMPSITES.find(c => c.id === loadedSiteId) || CAMPSITES[0];
+          const resolved = resolveCampsiteGrid(loadedSite, terrainBySite[loadedSite.id]);
+          if (data.plots.length !== resolved.total) {
+            setPlots(createInitialPlotsForCampsite(resolved.cols, resolved.rows, resolved.terrain));
+          } else {
+            setPlots(data.plots);
+          }
+        }
+        if (data.guests) setGuests(data.guests);
+        if (data.reviewsList) setReviewsList(data.reviewsList);
+        if (data.campaigns) setCampaigns(data.campaigns);
+        if (data.milestones) setMilestones(data.milestones);
+        if (data.achievements) setAchievements(data.achievements);
+        if (data.stats) setStats(data.stats);
+        if (data.eventLog) setEventLog(data.eventLog);
+        if (typeof data.lastProblemDay === 'number') setLastProblemDay(data.lastProblemDay);
+        if (typeof data.goalPopupDismissedSiteId === 'number' || data.goalPopupDismissedSiteId === null) {
+          setGoalPopupDismissedSiteId(data.goalPopupDismissedSiteId ?? null);
+        }
+      } catch (e) {
+        console.error('Failed to load save', e);
+      }
+    }
+    setHasRestoredSave(true);
+
+    // Handle return from Stripe checkout (?pro=success)
+    if (isProSuccess) {
+      initialPlus = true;
+      setIsPlusUnlocked(true);
+      setShowThankYouModal(true);
+      setShowPlusModal(false);
+      localStorage.setItem('campingchefen_plus_unlocked', 'true');
+
+      // Update save in localStorage immediately
+      try {
+        const existingSave = localStorage.getItem('campingchefen_save_v6');
+        const parsed = existingSave ? JSON.parse(existingSave) : {};
+        parsed.isPlusUnlocked = true;
+        if ((parsed.day ?? 1) === 1 && (parsed.money ?? 5000) < 10000) {
+          parsed.money = Math.round((parsed.money ?? 5000) * 1.15);
+          setMoney(parsed.money);
+        }
+        localStorage.setItem('campingchefen_save_v6', JSON.stringify(parsed));
+      } catch (e) {}
+
+      addLog('👑 Campingchefen Plus har aktiverats! Tack för ditt köp på Stripe.', 'success');
+      soundFX.playCash();
+
+      // Clean ?pro=success from URL without page reload
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('pro');
+        const cleanSearch = url.searchParams.toString();
+        const cleanUrl = url.pathname + (cleanSearch ? `?${cleanSearch}` : '') + url.hash;
+        window.history.replaceState({}, document.title, cleanUrl);
+      } catch (e) {}
+    } else {
+      setIsPlusUnlocked(initialPlus);
+    }
+  }, []);
+
+  // Listen to real Firebase Auth state (always starts logged out unless genuinely signed in with Firebase)
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      if (!firebaseUser || !firebaseUser.emailVerified || firebaseUser.email?.toLowerCase() !== ADMIN_EMAIL) {
+        setShowAdminModal(false);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Save to localStorage on change
+  useEffect(() => {
+    const data = { day, money, rating, season, currentCampsiteId, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, goalPopupDismissedSiteId };
+    localStorage.setItem('campingchefen_save_v6', JSON.stringify(data));
+    if (isPlusUnlocked) {
+      localStorage.setItem('campingchefen_plus_unlocked', 'true');
+    }
+  }, [day, money, rating, season, currentCampsiteId, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, goalPopupDismissedSiteId]);
+
+  // Keep refs synced for synchronous drag-painting checks
+  const moneyRef = useRef<number>(money);
+  moneyRef.current = money;
+  const activeTerrainRef = useRef<TerrainType[]>(activeTerrain);
+  activeTerrainRef.current = activeTerrain;
+  const plotsRef = useRef<Plot[]>(plots);
+  plotsRef.current = plots;
+
+  const notifyInsufficientFunds = (
+    requiredPrice: number,
+    context: 'terrain' | 'problem' | 'general' = 'general'
+  ) => {
+    const msg = `💸 Du har inte råd med detta! Du behöver ${requiredPrice.toLocaleString()} kr i kassan.`;
+    soundFX.playAlert();
+    setInsufficientFundsWarning(msg);
+    if (context === 'terrain') {
+      setTerrainEditorWarning(msg);
+    }
+    if (context === 'problem') {
+      setProblemWarning(msg);
+    }
+  };
+
+  useEffect(() => {
+    if (!insufficientFundsWarning) return;
+    const timer = window.setTimeout(() => setInsufficientFundsWarning(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [insufficientFundsWarning]);
+
+  useEffect(() => {
+    const rentableCount = plots.filter(p => p.type === 'tent' || p.type === 'rv' || p.type === 'vip').length;
+    if (money >= 500 || rentableCount > 0) {
+      setSoftLockDismissed(false);
+    }
+  }, [money, plots]);
+
+  // Stop dragging terrain brush on pointer up
+  useEffect(() => {
+    if (!isPaintingTerrain) return;
+    const stopPainting = () => setIsPaintingTerrain(false);
+    window.addEventListener('mouseup', stopPainting);
+    window.addEventListener('touchend', stopPainting);
+    return () => {
+      window.removeEventListener('mouseup', stopPainting);
+      window.removeEventListener('touchend', stopPainting);
+    };
+  }, [isPaintingTerrain]);
+
+  const getTerrainChangeCost = (from: TerrainType, to: TerrainType): number => {
+    if (from === to) return 0;
+    if (to === 'forest') return 400; // Plantera / Återställ Skog: 400 kr
+    if (from === 'road' && to === 'grass') return 800; // Väg -> Gräs: 800 kr
+    if (from === 'grass' && to === 'road') return 600; // Gräs -> Väg: 600 kr
+    if (from === 'water' && to === 'grass') return 2500; // Vatten -> Gräs (bygga ö): 2 500 kr
+    if (from === 'grass' && to === 'water') return 1500; // Gräs -> Vatten / Damm: 1 500 kr
+    if (from === 'water' && to === 'beach') return 2000;
+    if (from === 'water' && to === 'road') return 2800;
+    if (to === 'water') return 1500;
+    if (to === 'road') return 600;
+    if (from === 'forest' && to === 'grass') return 400;
+    if (to === 'beach') return 700;
+    return 500;
+  };
+
+  const paintTerrainCell = (plotId: number) => {
+    if (isMowButtonZoneCell(plotId, activeGrid.cols, activeGrid.rows)) return;
+    const siteId = currentCampsite.id;
+    const currentArr = activeTerrainRef.current;
+    const fromTerrain: TerrainType = currentArr[plotId] ?? 'grass';
+    const toTerrain: TerrainType = activeTerrainBrush;
+
+    if (fromTerrain === toTerrain) return;
+
+    const targetPlot = plotsRef.current.find(p => p.id === plotId);
+    if (targetPlot && targetPlot.type !== 'overgrown' && targetPlot.type !== 'cleared') {
+      setIsPaintingTerrain(false);
+      soundFX.playAlert();
+      setTerrainEditorWarning('⚠️ Riv byggnaden på rutan innan du formar om terrängen.');
+      return;
+    }
+
+    const cost = getTerrainChangeCost(fromTerrain, toTerrain);
+    if (moneyRef.current < cost) {
+      setIsPaintingTerrain(false);
+      notifyInsufficientFunds(cost, 'terrain');
+      return;
+    }
+
+    setTerrainEditorWarning(null);
+    setInsufficientFundsWarning(null);
+    moneyRef.current = Math.max(0, moneyRef.current - cost);
+    setMoney(m => Math.max(0, m - cost));
+
+    const nextTerrainArr = [...currentArr];
+    nextTerrainArr[plotId] = toTerrain;
+    activeTerrainRef.current = nextTerrainArr;
+
+    setTerrainBySite(prev => ({
+      ...prev,
+      [siteId]: nextTerrainArr
+    }));
+    try {
+      localStorage.setItem(getSiteGridStorageKey(siteId), JSON.stringify(nextTerrainArr));
+    } catch (e) {}
+
+    setPlots(prev =>
+      prev.map(p => {
+        if (p.id !== plotId) return p;
+        return {
+          ...p,
+          type: 'cleared',
+          grassLevel: toTerrain === 'grass' ? 15 : 0
+        };
+      })
+    );
+
+    soundFX.playBuild();
+    const actionLabel =
+      fromTerrain === 'water' && toTerrain === 'grass'
+        ? 'Byggde grön ö i vattnet'
+        : toTerrain === 'forest'
+        ? 'Planterade skog'
+        : `Ändrade ${TERRAIN_META[fromTerrain].label} → ${TERRAIN_META[toTerrain].label}`;
+    addLog(`🎨 ${actionLabel} på ruta #${plotId + 1} (-${cost.toLocaleString()} kr).`, 'info');
+  };
+
+  const handleCopyTerrainArray = () => {
+    if (!isAdmin) return;
+    const { cols, rows, terrain } = activeGrid;
+    const lines: string[] = [];
+    for (let r = 0; r < rows; r++) {
+      const slice = terrain.slice(r * cols, (r + 1) * cols).map(t => `'${t}'`).join(', ');
+      lines.push(`  ${slice}`);
+    }
+    const constName = `DEFAULT_SITE_${currentCampsite.id}_TERRAIN`;
+    const formatted = `const ${constName}: TerrainType[] = [\n${lines.join(',\n')}\n];`;
+    navigator.clipboard?.writeText(formatted);
+    setTerrainCopied(true);
+    setTimeout(() => setTerrainCopied(false), 2500);
+    addLog(`📋 Kopierade terräng-array för ${currentCampsite.location} (${cols}×${rows}).`, 'success');
+  };
+
+  // Activate Plus via code or purchase
+  const handleActivatePlus = () => {
+    const normalized = plusCodeInput.trim().toUpperCase();
+    if (normalized === 'PACKAPRO1MAN' || normalized === 'CAMPINGPRO') {
+      setIsPlusUnlocked(true);
+      localStorage.setItem('campingchefen_plus_unlocked', 'true');
+      if (day === 1 && money < 10000) {
+        setMoney(m => Math.round(m * 1.15));
+      }
+      setPlusCodeError(null);
+      setShowPlusModal(false);
+      setShowThankYouModal(true);
+      setPlusCodeInput('');
+      addLog('👑 Campingchefen Plus har aktiverats med kampanjkod!', 'success');
+      soundFX.playCash();
+    } else {
+      setPlusCodeError(t.plusCodeInvalidError);
+      soundFX.playAlert();
+    }
+  };
+
+  const handleSimulatePurchase = () => {
+    if (!isAdmin) return;
+    setIsPlusUnlocked(true);
+    localStorage.setItem('campingchefen_plus_unlocked', 'true');
+    if (day === 1 && money < 10000) {
+      setMoney(m => Math.round(m * 1.15));
+    }
+    setShowPlusModal(false);
+    setShowThankYouModal(true);
+    addLog('👑 Tack för ditt köp av Campingchefen Plus! Alla förmåner är aktiverade.', 'success');
+    soundFX.playCash();
+  };
+
+  const handleGoogleSignIn = async () => {
+    setAuthInProgress(true);
+    setLoginError(null);
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      setShowLoginModal(false);
+      addLog(
+        `✅ Inloggad med Google som ${result.user.displayName || result.user.email}`,
+        'success'
+      );
+    } catch (err: any) {
+      console.error('Firebase Google Sign-In error:', err);
+      if (err?.code === 'auth/popup-closed-by-user') {
+        setLoginError('Inloggningsfönstret stängdes innan inloggningen slutfördes.');
+      } else {
+        setLoginError('Kunde inte logga in med Google just nu. Kontrollera att popup-fönster är tillåtna och försök igen.');
+      }
+    } finally {
+      setAuthInProgress(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+      setShowAdminModal(false);
+      addLog('Du har loggat ut.', 'info');
+    } catch (err) {
+      console.error('Sign out error:', err);
+    }
+  };
+
+  // Restart current level cleanly (clean original terrain + starting capital)
+  const handleRestartCurrentLevel = (skipConfirm = false) => {
+    if (
+      !skipConfirm &&
+      !confirm(
+        `Vill du starta om ${currentCampsite.name}? Banan återställs till sin rena originalkarta och ursprungliga startkassa.`
+      )
+    ) {
+      return;
+    }
+    const cleanTerrain = resolveCampsiteGrid(currentCampsite).terrain;
+    try {
+      localStorage.removeItem(getSiteGridStorageKey(currentCampsite.id));
+    } catch (e) {}
+
+    activeTerrainRef.current = cleanTerrain;
+    setTerrainBySite(prev => ({
+      ...prev,
+      [currentCampsite.id]: cleanTerrain
+    }));
+    setPlots(createInitialPlotsForCampsite(currentCampsite.cols, currentCampsite.rows, cleanTerrain));
+
+    const resetCapital =
+      currentCampsite.id === 1 && season === 1
+        ? isPlusUnlocked
+          ? Math.round(baseStartingCapital * 1.15)
+          : baseStartingCapital
+        : calculateNextLevelStartingCapital(currentCampsite, season, isPlusUnlocked);
+    moneyRef.current = resetCapital;
+    setMoney(resetCapital);
+    setRating(1.5);
+    if (currentCampsite.id === 1) {
+      setDay(1);
+    }
+    setGuests([]);
+    setCampaigns([]);
+    setSelectedPlotId(null);
+    setIsTerrainEditMode(false);
+    setIsPaintingTerrain(false);
+    setHoveredTerrainPlotId(null);
+    setTerrainEditorWarning(null);
+    setInsufficientFundsWarning(null);
+    setProblemWarning(null);
+    setCurrentProblem(null);
+    setLastProblemDay(-99);
+    setSoftLockDismissed(false);
+    setGoalPopupDismissedSiteId(null);
+    setPendingNextCampsite(null);
+    setActiveTab('camping');
+    soundFX.playBuild();
+    addLog(
+      `🔄 Startade om ${currentCampsite.name} med ren karta och ${resetCapital.toLocaleString()} kr i startkassa.`,
+      'info'
+    );
+  };
+
+  // Restart career handler
+  const handleRestartCareer = () => {
+    if (confirm(t.restartCareerConfirm)) {
+      try {
+        localStorage.removeItem('campingchefen_save_v6');
+        localStorage.removeItem('campingchefen_terrain_by_site_v1');
+        localStorage.removeItem('campingchefen_dals_langed_terrain_v1');
+        CAMPSITES.forEach(site => {
+          localStorage.removeItem(getSiteGridStorageKey(site.id));
+        });
+      } catch (e) {}
+      window.location.reload();
+    }
+  };
+
+  // Start Next Season
+  const handleStartNextSeason = () => {
+    const nextSeason = season + 1;
+    const cleanTerrains: Record<number, TerrainType[]> = {};
+    CAMPSITES.forEach(site => {
+      cleanTerrains[site.id] = resolveCampsiteGrid(site).terrain;
+      try {
+        localStorage.removeItem(getSiteGridStorageKey(site.id));
+      } catch (e) {}
+    });
+
+    const startingCampsite = CAMPSITES[0];
+    const startTerrain = cleanTerrains[startingCampsite.id];
+    activeTerrainRef.current = startTerrain;
+    setTerrainBySite(cleanTerrains);
+    setIsTerrainEditMode(false);
+    setIsPaintingTerrain(false);
+    setHoveredTerrainPlotId(null);
+    setTerrainEditorWarning(null);
+
+    setSeason(nextSeason);
+    setDay(1);
+    const startCap = calculateNextLevelStartingCapital(startingCampsite, nextSeason, isPlusUnlocked);
+    moneyRef.current = startCap;
+    setMoney(startCap);
+    setRating(Math.min(5.0, parseFloat((1.5 + (nextSeason - 1) * 0.2).toFixed(1))));
+    setCurrentCampsiteId(1);
+    setGuests([]);
+    setCampaigns([]);
+    setShowVictoryModal(false);
+    setLastProblemDay(-99);
+    setGoalPopupDismissedSiteId(null);
+    setPendingNextCampsite(null);
+    setMilestones({ m2: false, m3: false, m4: false, m5: false });
+
+    setPlots(createInitialPlotsForCampsite(startingCampsite.cols, startingCampsite.rows, startTerrain));
+    addLog(`🏆 Startade Säsong ${nextSeason} med ${startCap.toLocaleString()} kr i startkassa! Tuffare ekonomi men högre startbetyg.`, 'success');
+    soundFX.playCash();
+  };
+
+  // Check milestones and achievements
+  useEffect(() => {
+    if (!milestones.m2 && rating >= 2.0) {
+      setMilestones(m => ({ ...m, m2: true }));
+      setMoney(mon => mon + 500);
+      addLog('🏆 Milstolpe nådd: 2.0 ⭐ "Bygdens Hemliga Pärla"! +500 kr i kommunalt bidrag.', 'success');
+      soundFX.playCash();
+    }
+    if (!milestones.m3 && rating >= 3.0) {
+      setMilestones(m => ({ ...m, m3: true }));
+      addLog('🏆 Milstolpe nådd: 3.0 ⭐ "Populär Sommarfavorit"! +20% prisökning på alla platser.', 'success');
+      soundFX.playCash();
+    }
+    if (!milestones.m4 && rating >= 4.0) {
+      setMilestones(m => ({ ...m, m4: true }));
+      setMoney(mon => mon + 2000);
+      addLog('🏆 Milstolpe nådd: 4.0 ⭐ "Sveriges Mysigaste Ställplats"! +2 000 kr i utmärkelsebonus.', 'success');
+      soundFX.playCash();
+    }
+    if (!milestones.m5 && rating >= 5.0 && currentCampsiteId >= 5) {
+      setMilestones(m => ({ ...m, m5: true }));
+      setShowVictoryModal(true);
+      addLog('🏆 Milstolpe nådd: 5.0 ⭐ på Fjällresorten! Säsongen är klar.', 'success');
+      soundFX.playCash();
+    }
+
+    setAchievements(prev => prev.map(ach => {
+      if (ach.unlocked) return ach;
+      let shouldUnlock = false;
+      if (ach.id === 'first_clear' && stats.plotsCleared >= 1) shouldUnlock = true;
+      if (ach.id === 'first_build' && plots.some(p => p.type !== 'overgrown' && p.type !== 'cleared')) shouldUnlock = true;
+      if (ach.id === 'service_ready' && plots.some(p => p.type === 'service')) shouldUnlock = true;
+      if (ach.id === 'rating_3' && rating >= 3.0) shouldUnlock = true;
+      if (ach.id === 'rating_5' && rating >= 5.0) shouldUnlock = true;
+      if (ach.id === 'rich_chef' && money >= 1000000) shouldUnlock = true;
+      if (ach.id === 'season_master' && season >= 2) shouldUnlock = true;
+      if (ach.id === 'expansion' && currentCampsiteId > 1) shouldUnlock = true;
+      return shouldUnlock ? { ...ach, unlocked: true } : ach;
+    }));
+  }, [plots, rating, money, stats, milestones, currentCampsiteId, season]);
+
+  // Toggle sound
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    soundFX.enabled = next;
+  };
+
+  const addLog = (text: string, type: 'info' | 'success' | 'warning' = 'info') => {
+    setEventLog(prev => [
+      { id: Date.now().toString() + Math.random(), text, time: `Dag ${day}`, type },
+      ...prev.slice(0, 25)
+    ]);
+  };
+
+  const nextCampsite = CAMPSITES.find(c => c.id === currentCampsiteId + 1) ?? null;
+  const nextCampsiteReqMoney = nextCampsite ? Math.round(nextCampsite.unlockMoney * unlockRequirementMultiplier) : 0;
+  const canAdvanceToNextCampsite = Boolean(
+    nextCampsite &&
+    money >= nextCampsiteReqMoney &&
+    rating >= nextCampsite.unlockRating
+  );
+
+  // Automatically open centered celebration modal when current campsite's goal is reached
+  useEffect(() => {
+    if (
+      hasRestoredSave &&
+      nextCampsite &&
+      canAdvanceToNextCampsite &&
+      goalPopupDismissedSiteId !== currentCampsiteId &&
+      !pendingNextCampsite &&
+      !showVictoryModal
+    ) {
+      setPendingNextCampsite(nextCampsite);
+      soundFX.playCash();
+    }
+  }, [
+    hasRestoredSave,
+    nextCampsite,
+    canAdvanceToNextCampsite,
+    goalPopupDismissedSiteId,
+    currentCampsiteId,
+    pendingNextCampsite,
+    showVictoryModal
+  ]);
+
+  // Switch / Expand Campsite (Strict step-by-step progression: 1 -> 2 -> 3 -> 4 -> 5 -> 6)
+  const handleSwitchCampsite = (targetId: number) => {
+    const target = CAMPSITES.find(c => c.id === targetId);
+    if (!target) return;
+
+    if (target.id !== currentCampsiteId + 1) {
+      const prevSite = CAMPSITES.find(c => c.id === target.id - 1);
+      setInsufficientFundsWarning(
+        target.id <= currentCampsiteId
+          ? 'Denna camping är redan avklarad!'
+          : `🔒 Klara ${prevSite ? prevSite.name : 'föregående bana'} först för att låsa upp!`
+      );
+      return;
+    }
+
+    if (target.isPlus && !isPlusUnlocked) {
+      setShowPlusModal(true);
+      return;
+    }
+
+    const reqMoney = Math.round(target.unlockMoney * unlockRequirementMultiplier);
+    if (money < reqMoney || rating < target.unlockRating) {
+      setInsufficientFundsWarning(`Du uppfyller inte kraven för ${target.name}! Kräver ${reqMoney.toLocaleString()} kr och ${target.unlockRating} ⭐.`);
+      return;
+    }
+
+    setPendingNextCampsite(target);
+  };
+
+  const confirmAdvanceToNextCampsite = () => {
+    if (!pendingNextCampsite) return;
+    const target = pendingNextCampsite;
+    if (target.id !== currentCampsiteId + 1) return;
+    if (target.isPlus && !isPlusUnlocked) {
+      setPendingNextCampsite(null);
+      setShowPlusModal(true);
+      return;
+    }
+
+    // Always initialize newly unlocked campsite from its own clean original map
+    const freshGrid = resolveCampsiteGrid(target);
+    try {
+      localStorage.removeItem(getSiteGridStorageKey(target.id));
+    } catch (e) {}
+
+    activeTerrainRef.current = freshGrid.terrain;
+    setTerrainBySite(prev => ({
+      ...prev,
+      [target.id]: freshGrid.terrain
+    }));
+    setIsTerrainEditMode(false);
+    setIsPaintingTerrain(false);
+    setHoveredTerrainPlotId(null);
+    setTerrainEditorWarning(null);
+    setOvernightSummary(null);
+    setCurrentProblem(null);
+    setGoalPopupDismissedSiteId(null);
+
+    const nextStartCap = calculateNextLevelStartingCapital(target, season, isPlusUnlocked);
+    moneyRef.current = nextStartCap;
+    setMoney(nextStartCap);
+    setRating(1.5);
+    setCurrentCampsiteId(target.id);
+    setGuests([]);
+    setCampaigns([]);
+    setPlots(createInitialPlotsForCampsite(freshGrid.cols, freshGrid.rows, freshGrid.terrain));
+    setSelectedPlotId(null);
+    setStats(s => ({ ...s, campsitesUnlocked: Math.max(s.campsitesUnlocked, target.id) }));
+    addLog(
+      `🗺️ Köpte ${target.name} (${target.location})! Ny start med ${nextStartCap.toLocaleString()} kr i startkassa och 1.5 ⭐.`,
+      'success'
+    );
+    setPendingNextCampsite(null);
+    setActiveTab('camping');
+    soundFX.playCash();
+  };
+
+  const triggerPlotAnimation = (id: number) => {
+    setAnimatingPlotId(id);
+    setTimeout(() => {
+      setAnimatingPlotId(null);
+    }, 1200);
+  };
+
+  // Clear plot
+  const handleClearPlot = (id: number) => {
+    if (isMowButtonZoneCell(id, activeGrid.cols, activeGrid.rows)) return;
+    const terrain = activeTerrain[id] ?? 'grass';
+    if (terrain !== 'grass') {
+      setInsufficientFundsWarning('Här finns ingen sly att röja — detta är inte gräsyta.');
+      return;
+    }
+    // Level 3 Höga Kusten has slightly higher clearing cost (500 kr base)
+    const baseClear = currentCampsite.id === 3 ? 500 : currentCampsite.clearCost;
+    const cost = Math.round(baseClear * costFactor);
+    if (money < cost) {
+      notifyInsufficientFunds(cost);
+      return;
+    }
+    setInsufficientFundsWarning(null);
+    setMoney(m => Math.max(0, m - cost));
+    triggerPlotAnimation(id);
+    setPlots(plots.map(p => p.id === id ? { ...p, type: 'cleared', grassLevel: 20 } : p));
+    setStats(s => ({ ...s, plotsCleared: s.plotsCleared + 1 }));
+    addLog(`Röjde sly och mark på ruta #${id + 1} (${currentCampsite.name}).`, 'success');
+    soundFX.playBuild();
+  };
+
+  const BUILDING_LIMITS: Partial<Record<PlotType, number>> = {
+    service: 2,
+    kiosk: 2,
+    restaurant: 1,
+    golf: 1,
+    sauna: 1,
+    spa: 1,
+    shellfish: 1,
+    pier: 1,
+    canoe: 1,
+    beachvolley: 1
+  };
+
+  const getBuiltCount = (type: PlotType): number => plots.filter(p => p.type === type).length;
+  const getBuildingLimit = (type: PlotType): number | null => BUILDING_LIMITS[type] ?? null;
+
+  // Build structure
+  const handleBuild = (id: number, type: PlotType, baseCost: number) => {
+    if (isMowButtonZoneCell(id, activeGrid.cols, activeGrid.rows)) return;
+    const terrain = activeTerrain[id] ?? 'grass';
+    const waterTypes: PlotType[] = ['pier', 'canoe', 'sauna'];
+    const beachTypes: PlotType[] = ['beachvolley', 'golf', 'kiosk'];
+    const grassTypes: PlotType[] = activeHasWater
+      ? ['tent', 'rv', 'vip', 'service', 'kiosk', 'golf', 'restaurant', 'shellfish', 'spa']
+      : ['tent', 'rv', 'vip', 'service', 'kiosk', 'sauna', 'golf', 'restaurant', 'shellfish', 'spa'];
+
+    if (terrain === 'road' || terrain === 'forest') {
+      soundFX.playAlert();
+      setInsufficientFundsWarning('Går ej att bygga här — denna ruta är väg eller skogsmark.');
+      return;
+    }
+    if (terrain === 'water' && !waterTypes.includes(type)) {
+      soundFX.playAlert();
+      setInsufficientFundsWarning('På vattenrutor får du endast bygga vattenobjekt (Brygga, Kanotuthyrning eller Bastuflotte).');
+      return;
+    }
+    if (terrain === 'beach' && !beachTypes.includes(type)) {
+      soundFX.playAlert();
+      setInsufficientFundsWarning('På sandstranden får du endast bygga strandaktiviteter (Beachvolley, Äventyrsgolf eller Kiosk).');
+      return;
+    }
+    if (terrain === 'grass' && !grassTypes.includes(type)) {
+      soundFX.playAlert();
+      setInsufficientFundsWarning('Denna byggnad kan inte placeras på gräsytan.');
+      return;
+    }
+
+    const limit = getBuildingLimit(type);
+    const currentCount = getBuiltCount(type);
+    if (limit !== null && currentCount >= limit) {
+      return;
+    }
+
+    // Check if Plus building
+    const plusTypes: PlotType[] = ['shellfish', 'spa', 'vip'];
+    if (plusTypes.includes(type) && !isPlusUnlocked) {
+      setShowPlusModal(true);
+      return;
+    }
+
+    const cost = Math.round(baseCost * costFactor);
+    if (money < cost) {
+      notifyInsufficientFunds(cost);
+      return;
+    }
+    setInsufficientFundsWarning(null);
+    setMoney(m => Math.max(0, m - cost));
+    triggerPlotAnimation(id);
+    setPlots(plots.map(p => p.id === id ? { ...p, type, builtDay: day } : p));
+    soundFX.playBuild();
+    setSelectedPlotId(null);
+
+    const typeNames: Record<PlotType, string> = {
+      overgrown: 'Igenvuxen',
+      cleared: 'Röjd mark',
+      tent: 'Enkel tältplats',
+      rv: 'Ställplats med elstolpe',
+      service: 'Servicehus / Toalett',
+      kiosk: 'Glasskiosk',
+      sauna: 'Vedeldad Bastuflotte',
+      golf: 'Äventyrsgolfbana',
+      restaurant: 'Campingrestaurang',
+      vip: 'VIP-ställplats',
+      shellfish: 'Skaldjursrestaurang',
+      spa: 'Fjäll-Spa',
+      pier: 'Brygga',
+      canoe: 'Kanotuthyrning',
+      beachvolley: 'Beachvolleyplan'
+    };
+
+    addLog(`Byggde ${typeNames[type]} på ruta #${id + 1}.`, 'success');
+
+    if (type === 'service') setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+    if (type === 'kiosk') setRating(r => Math.min(5.0, parseFloat((r + 0.15).toFixed(1))));
+    if (type === 'sauna') setRating(r => Math.min(5.0, parseFloat((r + 0.4).toFixed(1))));
+    if (type === 'golf') setRating(r => Math.min(5.0, parseFloat((r + 0.25).toFixed(1))));
+    if (type === 'restaurant') setRating(r => Math.min(5.0, parseFloat((r + 0.5).toFixed(1))));
+    if (type === 'shellfish') setRating(r => Math.min(5.0, parseFloat((r + 0.5).toFixed(1))));
+    if (type === 'spa') setRating(r => Math.min(5.0, parseFloat((r + 0.6).toFixed(1))));
+    if (type === 'pier') setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
+    if (type === 'canoe') setRating(r => Math.min(5.0, parseFloat((r + 0.25).toFixed(1))));
+    if (type === 'beachvolley') setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
+  };
+
+  // Demolish structure
+  const handleDemolish = (id: number) => {
+    if (!confirm('Vill du verkligen riva denna byggnad och återställa till röjd yta?')) return;
+    const isNonGrass = (activeTerrain[id] ?? 'grass') !== 'grass';
+    setPlots(plots.map(p => p.id === id ? { ...p, type: 'cleared', grassLevel: isNonGrass ? 0 : 10 } : p));
+    setGuests(prev => prev.filter(g => g.plotId !== id));
+    soundFX.playBuild();
+    setSelectedPlotId(null);
+    addLog(`Rivit byggnad på ruta #${id + 1}.`, 'warning');
+  };
+
+  // Upgrade existing plot/building
+  const getUpgradeOption = (type: PlotType, terrain: TerrainType): { targetType: PlotType; label: string; baseCost: number; isPlus?: boolean } | null => {
+    if (type === 'tent') return { targetType: 'rv', label: 'Ställplats med el', baseCost: 500 };
+    if (type === 'rv') return { targetType: 'vip', label: 'VIP-plats (Plus)', baseCost: 2100, isPlus: true };
+    if (type === 'pier') return { targetType: 'canoe', label: 'Kanotuthyrning', baseCost: 600 };
+    if (type === 'canoe') return { targetType: 'sauna', label: 'Bastuflotte', baseCost: 2100 };
+    if (type === 'kiosk' && terrain === 'grass') return { targetType: 'restaurant', label: 'Campingrestaurang', baseCost: 7300 };
+    if (type === 'restaurant') return { targetType: 'shellfish', label: 'Skaldjursrestaurang (Plus)', baseCost: 3500, isPlus: true };
+    return null;
+  };
+
+  const handleUpgradePlot = (id: number) => {
+    const plot = plots.find(p => p.id === id);
+    if (!plot) return;
+    const terrain = activeTerrain[id] ?? 'grass';
+    const upgrade = getUpgradeOption(plot.type, terrain);
+    if (!upgrade) return;
+
+    const targetLimit = getBuildingLimit(upgrade.targetType);
+    if (targetLimit !== null && getBuiltCount(upgrade.targetType) >= targetLimit) {
+      return;
+    }
+
+    if (upgrade.isPlus && !isPlusUnlocked) {
+      setShowPlusModal(true);
+      return;
+    }
+
+    const cost = Math.round(upgrade.baseCost * costFactor);
+    if (money < cost) {
+      notifyInsufficientFunds(cost);
+      return;
+    }
+
+    setInsufficientFundsWarning(null);
+    setMoney(m => Math.max(0, m - cost));
+    triggerPlotAnimation(id);
+    setPlots(plots.map(p => p.id === id ? { ...p, type: upgrade.targetType, builtDay: day } : p));
+    soundFX.playBuild();
+    setSelectedPlotId(null);
+    addLog(`⬆️ Uppgraderade ruta #${id + 1} till ${upgrade.label}!`, 'success');
+    if (upgrade.targetType === 'sauna') setRating(r => Math.min(5.0, parseFloat((r + 0.25).toFixed(1))));
+    if (upgrade.targetType === 'restaurant') setRating(r => Math.min(5.0, parseFloat((r + 0.35).toFixed(1))));
+    if (upgrade.targetType === 'shellfish') setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+    if (upgrade.targetType === 'canoe') setRating(r => Math.min(5.0, parseFloat((r + 0.15).toFixed(1))));
+  };
+
+  // Mow grass
+  const handleMowGrass = () => {
+    const cost = Math.round(50 * costFactor);
+    if (money < cost) {
+      notifyInsufficientFunds(cost);
+      return;
+    }
+    setInsufficientFundsWarning(null);
+    moneyRef.current = Math.max(0, moneyRef.current - cost);
+    setMoney(m => Math.max(0, m - cost));
+    const mowTargetIds = plots
+      .filter(
+        p =>
+          !isMowButtonZoneCell(p.id, activeGrid.cols, activeGrid.rows) &&
+          (activeTerrain[p.id] ?? 'grass') === 'grass'
+      )
+      .map(p => p.id);
+
+    setIsMowingAnimation(true);
+    setActiveMowPlotId(mowTargetIds[0] ?? 0);
+
+    let step = 0;
+    const interval = setInterval(() => {
+      step++;
+      if (step < mowTargetIds.length) {
+        setActiveMowPlotId(mowTargetIds[step]);
+      } else {
+        clearInterval(interval);
+        setTimeout(() => {
+          setIsMowingAnimation(false);
+          setActiveMowPlotId(null);
+        }, 300);
+      }
+    }, activeGrid.total > 80 ? 45 : 120);
+
+    setPlots(plots.map(p => ({ ...p, grassLevel: 0 })));
+    setRating(r => Math.min(5.0, parseFloat((r + 0.1).toFixed(1))));
+    setStats(s => ({ ...s, timesMowed: s.timesMowed + 1 }));
+    addLog('🚜 Gräsklipparen körde över alla tomter och klippte gräset! Gästerna jublar.', 'success');
+    soundFX.playMow();
+  };
+
+  // Buy Marketing Campaign
+  const buyCampaign = (campaignType: 'sign' | 'local' | 'magazine' | 'app') => {
+    let title = '';
+    let baseCost = 0;
+    let duration = 3;
+    let bonus = 2;
+    let reqRating = 0;
+
+    if (campaignType === 'sign') {
+      title = 'Hemmagjord träskylt vid riksvägen';
+      baseCost = 300;
+      duration = 3;
+      bonus = 2;
+    } else if (campaignType === 'local') {
+      title = 'Annons i Lokalbladet';
+      baseCost = 600;
+      duration = 3;
+      bonus = 3;
+    } else if (campaignType === 'magazine') {
+      title = "Helsidesannons i 'Husbil & Camping'";
+      baseCost = 1400;
+      duration = 3;
+      bonus = 5;
+      reqRating = 2.5;
+    } else if (campaignType === 'app') {
+      title = "Samarbete med appen 'Campsite Swe'";
+      baseCost = 2000;
+      duration = 5;
+      bonus = 8;
+    }
+
+    const cost = Math.round(baseCost * costFactor);
+
+    if (rating < reqRating) {
+      setInsufficientFundsWarning(`Kräver minst ${reqRating} ⭐ i betyg för att denna kampanj ska ge önskat resultat!`);
+      soundFX.playAlert();
+      return;
+    }
+
+    if (money < cost) {
+      notifyInsufficientFunds(cost);
+      return;
+    }
+
+    setInsufficientFundsWarning(null);
+    setMoney(m => Math.max(0, m - cost));
+    setCampaigns(prev => [
+      ...prev.filter(c => c.title !== title),
+      {
+        id: Date.now().toString(),
+        title,
+        cost,
+        durationDays: duration,
+        daysRemaining: duration,
+        description: title,
+        bonusGuests: bonus
+      }
+    ]);
+
+    addLog(`📣 Startade marknadsföringskampanj: "${title}" (${cost} kr).`, 'success');
+    soundFX.playBuild();
+  };
+
+  // Guest Problem Generator (localized across all 7 languages)
+  const generateRandomProblem = (): GuestProblem => {
+    const getProb = (key: ProblemSceneKey) => PROBLEM_TRANSLATIONS[key]?.[language] || PROBLEM_TRANSLATIONS[key].sv;
+    const pPower = getProb('power');
+    const pMud = getProb('mud');
+    const pToilet = getProb('toilet');
+    const pMosquito = getProb('mosquito');
+    const pDog = getProb('dog');
+    const pFlood = getProb('flood');
+    const pWifi = getProb('wifi');
+    const pSewage = getProb('sewage');
+    const pGrill = getProb('grill');
+
+    const problemsList: Omit<GuestProblem, 'id'>[] = [
+      {
+        sceneKey: 'power',
+        icon: '⚡',
+        title: pPower.title,
+        description: pPower.description,
+        options: [
+          {
+            text: pPower.optAText,
+            cost: 0,
+            effectDescription: pPower.optAEffect,
+            resolve: () => {
+              const success = Math.random() > 0.5;
+              if (success) {
+                setRating(r => Math.min(5.0, parseFloat((r + 0.1).toFixed(1))));
+                setProblemResultMsg(pPower.optASuccessMsg);
+                addLog(pPower.optASuccessMsg, 'success');
+              } else {
+                setRating(r => Math.max(1.0, parseFloat((r - 0.1).toFixed(1))));
+                setProblemResultMsg(pPower.optAFailMsg || pPower.optBResultMsg);
+                addLog(pPower.optAFailMsg || pPower.optBResultMsg, 'warning');
+              }
+            }
+          },
+          {
+            text: pPower.optBText,
+            cost: 250,
+            effectDescription: pPower.optBEffect,
+            resolve: () => {
+              setMoney(m => Math.max(0, m - 250));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
+              setProblemResultMsg(pPower.optBResultMsg);
+              addLog(pPower.optBResultMsg, 'success');
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'mud',
+        icon: '🚐',
+        title: pMud.title,
+        description: pMud.description,
+        options: [
+          {
+            text: pMud.optAText,
+            cost: 50,
+            effectDescription: pMud.optAEffect,
+            resolve: () => {
+              setMoney(m => m + 100);
+              setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+              setProblemResultMsg(pMud.optASuccessMsg);
+              addLog(pMud.optASuccessMsg, 'success');
+            }
+          },
+          {
+            text: pMud.optBText,
+            cost: 0,
+            effectDescription: pMud.optBEffect,
+            resolve: () => {
+              setRating(r => Math.max(1.0, parseFloat((r - 0.2).toFixed(1))));
+              setProblemResultMsg(pMud.optBResultMsg);
+              addLog(pMud.optBResultMsg, 'warning');
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'toilet',
+        icon: '🧻',
+        title: pToilet.title,
+        description: pToilet.description,
+        options: [
+          {
+            text: pToilet.optAText,
+            cost: 0,
+            effectDescription: pToilet.optAEffect,
+            resolve: () => {
+              setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
+              setProblemResultMsg(pToilet.optASuccessMsg);
+              addLog(pToilet.optASuccessMsg, 'success');
+            }
+          },
+          {
+            text: pToilet.optBText,
+            cost: 0,
+            effectDescription: pToilet.optBEffect,
+            resolve: () => {
+              setRating(r => Math.max(1.0, parseFloat((r - 0.3).toFixed(1))));
+              setProblemResultMsg(pToilet.optBResultMsg);
+              addLog(pToilet.optBResultMsg, 'warning');
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'mosquito',
+        icon: '🦟',
+        title: pMosquito.title,
+        description: pMosquito.description,
+        options: [
+          {
+            text: pMosquito.optAText,
+            cost: 400,
+            effectDescription: pMosquito.optAEffect,
+            resolve: () => {
+              setMoney(m => Math.max(0, m - 400));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+              setProblemResultMsg(pMosquito.optASuccessMsg);
+              addLog(pMosquito.optASuccessMsg, 'success');
+            }
+          },
+          {
+            text: pMosquito.optBText,
+            cost: 0,
+            effectDescription: pMosquito.optBEffect,
+            resolve: () => {
+              setRating(r => Math.max(1.0, parseFloat((r - 0.2).toFixed(1))));
+              setProblemResultMsg(pMosquito.optBResultMsg);
+              addLog(pMosquito.optBResultMsg, 'warning');
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'dog',
+        icon: '🐕',
+        title: pDog.title,
+        description: pDog.description,
+        options: [
+          {
+            text: pDog.optAText,
+            cost: 350,
+            effectDescription: pDog.optAEffect,
+            resolve: () => {
+              setMoney(m => Math.max(0, m - 350));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+              setProblemResultMsg(pDog.optASuccessMsg);
+              addLog(pDog.optASuccessMsg, 'success');
+            }
+          },
+          {
+            text: pDog.optBText,
+            cost: 0,
+            effectDescription: pDog.optBEffect,
+            resolve: () => {
+              setRating(r => Math.max(1.0, parseFloat((r - 0.2).toFixed(1))));
+              setProblemResultMsg(pDog.optBResultMsg);
+              addLog(pDog.optBResultMsg, 'warning');
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'flood',
+        icon: '🌊',
+        title: pFlood.title,
+        description: pFlood.description,
+        options: [
+          {
+            text: pFlood.optAText,
+            cost: 800,
+            effectDescription: pFlood.optAEffect,
+            resolve: () => {
+              setMoney(m => Math.max(0, m - 800));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+              setProblemResultMsg(pFlood.optASuccessMsg);
+              addLog(pFlood.optASuccessMsg, 'success');
+            }
+          },
+          {
+            text: pFlood.optBText,
+            cost: 0,
+            effectDescription: pFlood.optBEffect,
+            resolve: () => {
+              setRating(r => Math.max(1.0, parseFloat((r - 0.3).toFixed(1))));
+              setProblemResultMsg(pFlood.optBResultMsg);
+              addLog(pFlood.optBResultMsg, 'warning');
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'wifi',
+        icon: '📡',
+        title: pWifi.title,
+        description: pWifi.description,
+        options: [
+          {
+            text: pWifi.optAText,
+            cost: 500,
+            effectDescription: pWifi.optAEffect,
+            resolve: () => {
+              setMoney(m => Math.max(0, m - 500));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
+              setProblemResultMsg(pWifi.optASuccessMsg);
+              addLog(pWifi.optASuccessMsg, 'success');
+            }
+          },
+          {
+            text: pWifi.optBText,
+            cost: 0,
+            effectDescription: pWifi.optBEffect,
+            resolve: () => {
+              setRating(r => Math.max(1.0, parseFloat((r - 0.2).toFixed(1))));
+              setProblemResultMsg(pWifi.optBResultMsg);
+              addLog(pWifi.optBResultMsg, 'warning');
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'sewage',
+        icon: '🚛',
+        title: pSewage.title,
+        description: pSewage.description,
+        options: [
+          {
+            text: pSewage.optAText,
+            cost: 1200,
+            effectDescription: pSewage.optAEffect,
+            resolve: () => {
+              setMoney(m => Math.max(0, m - 1200));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+              setProblemResultMsg(pSewage.optASuccessMsg);
+              addLog(pSewage.optASuccessMsg, 'success');
+            }
+          },
+          {
+            text: pSewage.optBText,
+            cost: 0,
+            effectDescription: pSewage.optBEffect,
+            resolve: () => {
+              setRating(r => Math.max(1.0, parseFloat((r - 0.4).toFixed(1))));
+              setProblemResultMsg(pSewage.optBResultMsg);
+              addLog(pSewage.optBResultMsg, 'warning');
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'grill',
+        icon: '🔥',
+        title: pGrill.title,
+        description: pGrill.description,
+        options: [
+          {
+            text: pGrill.optAText,
+            cost: 250,
+            effectDescription: pGrill.optAEffect,
+            resolve: () => {
+              setMoney(m => Math.max(0, m - 250));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+              setProblemResultMsg(pGrill.optASuccessMsg);
+              addLog(pGrill.optASuccessMsg, 'success');
+            }
+          },
+          {
+            text: pGrill.optBText,
+            cost: 0,
+            effectDescription: pGrill.optBEffect,
+            resolve: () => {
+              setRating(r => Math.max(1.0, parseFloat((r - 0.2).toFixed(1))));
+              setProblemResultMsg(pGrill.optBResultMsg);
+              addLog(pGrill.optBResultMsg, 'warning');
+            }
+          }
+        ]
+      }
+    ];
+
+    const candidates = problemsList.filter(p => p.sceneKey !== lastProblemSceneRef.current);
+    const pool = candidates.length > 0 ? candidates : problemsList;
+    const p = pool[Math.floor(Math.random() * pool.length)];
+    lastProblemSceneRef.current = p.sceneKey;
+    return {
+      id: Date.now().toString(),
+      sceneKey: p.sceneKey,
+      icon: p.icon,
+      title: p.title,
+      description: p.description,
+      options: p.options.map(opt => ({
+        ...opt,
+        resolve: () => {
+          if (opt.cost > 0 && moneyRef.current < opt.cost) {
+            notifyInsufficientFunds(opt.cost, 'problem');
+            return;
+          }
+          setProblemWarning(null);
+          setInsufficientFundsWarning(null);
+          opt.resolve();
+          setStats(s => ({ ...s, problemsSolved: s.problemsSolved + 1 }));
+          setCurrentProblem(null);
+          soundFX.playCash();
+        }
+      }))
+    };
+  };
+
+  // Next day transition
+  const handleNextDay = () => {
+    const remainingGuests: ActiveGuest[] = [];
+    const newlyDeparted: ActiveGuest[] = [];
+
+    guests.forEach(g => {
+      if (g.nightsLeft > 1) {
+        remainingGuests.push({ ...g, nightsLeft: g.nightsLeft - 1 });
+      } else {
+        newlyDeparted.push(g);
+      }
+    });
+
+    const newCheckoutReviews: GuestReviewItem[] = newlyDeparted.map(g => {
+      let stars = Math.min(5, Math.max(1, Math.round(rating + (Math.random() * 0.6 - 0.3))));
+      const possibleTexts = [
+        "Mysig stämning vid sjön! Hit kommer vi garanterat igen.",
+        "Fint läge och trevlig personal. Rekommenderas starkt!",
+        "Helt okej ställe, men gräset kunde ha varit lite kortare.",
+        "Fantastiskt servicehus och underbar morgonfika i kiosken!",
+        "Lugnt och skönt i tallarna. Fem stjärnor av fem möjliga!"
+      ];
+      return {
+        id: Date.now().toString() + Math.random(),
+        guestName: g.name,
+        rating: stars,
+        text: possibleTexts[Math.floor(Math.random() * possibleTexts.length)],
+        day
+      };
+    });
+
+    setReviewsList(prev => [...newCheckoutReviews, ...prev].slice(0, 50));
+
+    let tentPlots = 0;
+    let rvPlots = 0;
+    let serviceCount = 0;
+    let kioskCount = 0;
+    let saunaCount = 0;
+    let golfCount = 0;
+    let restaurantCount = 0;
+    let shellfishCount = 0;
+    let spaCount = 0;
+    let vipPlots = 0;
+    let pierCount = 0;
+    let canoeCount = 0;
+    let beachvolleyCount = 0;
+    let totalGrass = 0;
+    let grassPlotCount = 0;
+
+    plots.forEach(p => {
+      if (p.type === 'tent') tentPlots++;
+      if (p.type === 'rv') rvPlots++;
+      if (p.type === 'service') serviceCount++;
+      if (p.type === 'kiosk') kioskCount++;
+      if (p.type === 'sauna') saunaCount++;
+      if (p.type === 'golf') golfCount++;
+      if (p.type === 'restaurant') restaurantCount++;
+      if (p.type === 'shellfish') shellfishCount++;
+      if (p.type === 'spa') spaCount++;
+      if (p.type === 'vip') vipPlots++;
+      if (p.type === 'pier') pierCount++;
+      if (p.type === 'canoe') canoeCount++;
+      if (p.type === 'beachvolley') beachvolleyCount++;
+
+      const isGrass = (activeTerrain[p.id] ?? 'grass') === 'grass';
+      if (isGrass) {
+        totalGrass += p.grassLevel;
+        grassPlotCount++;
+      }
+    });
+
+    const avgGrass = grassPlotCount > 0 ? totalGrass / grassPlotCount : 0;
+
+    let ratingMod = 0;
+    if (avgGrass > 60) ratingMod = -0.2;
+    else if (avgGrass < 20) ratingMod = +0.1;
+    ratingMod += serviceCount * 0.15;
+
+    const currentRating = Math.max(1.0, Math.min(5.0, parseFloat((rating + ratingMod).toFixed(1))));
+    setRating(currentRating);
+
+    const updatedCampaigns = campaigns
+      .map(c => ({ ...c, daysRemaining: c.daysRemaining - 1 }))
+      .filter(c => c.daysRemaining > 0);
+    setCampaigns(updatedCampaigns);
+
+    const totalBonusGuests = updatedCampaigns.reduce((sum, c) => sum + c.bonusGuests, 0);
+
+    const newGuestsList: ActiveGuest[] = [];
+    const availableTentPlots = plots.filter(p => p.type === 'tent');
+    // Höga Kusten (Level 3) & Plus guests pay more for views
+    const viewMultiplier = currentCampsite.id === 3 ? 1.25 : 1.0;
+    const availableRvPlots = plots.filter(p => p.type === 'rv' || p.type === 'vip');
+
+    availableTentPlots.forEach((plot, idx) => {
+      const occupied = remainingGuests.some(g => g.plotId === plot.id) || newGuestsList.some(g => g.plotId === plot.id);
+      if (!occupied && (Math.random() < (currentRating / 5) || newGuestsList.length < totalBonusGuests)) {
+        const names = ['Lars & Eva', 'Johan', 'Sara & Måns', 'Karin', 'Viktor', 'Olof', 'Emma'];
+        newGuestsList.push({
+          id: `tent_${day}_${idx}_${Math.random()}`,
+          name: names[Math.floor(Math.random() * names.length)],
+          type: 'tent',
+          nightsLeft: Math.floor(Math.random() * 2) + 1,
+          plotId: plot.id
+        });
+      }
+    });
+
+    availableRvPlots.forEach((plot, idx) => {
+      const occupied = remainingGuests.some(g => g.plotId === plot.id) || newGuestsList.some(g => g.plotId === plot.id);
+      if (!occupied && (Math.random() < (currentRating / 4.5) || newGuestsList.length < totalBonusGuests)) {
+        const rvNames = ['Familjen Andersson', 'Hermann & Grete', 'Familjen Lindqvist', 'Bengt med husbil', 'Familjen Svensson', 'Göran & Barbro'];
+        const isFamily = Math.random() > 0.5;
+        newGuestsList.push({
+          id: `rv_${day}_${idx}_${Math.random()}`,
+          name: rvNames[Math.floor(Math.random() * rvNames.length)],
+          type: isFamily ? 'family' : 'rv',
+          nightsLeft: isFamily ? Math.floor(Math.random() * 2) + 2 : Math.floor(Math.random() * 2) + 1,
+          plotId: plot.id
+        });
+      }
+    });
+
+    const allCurrentGuests = [...remainingGuests, ...newGuestsList];
+    setGuests(allCurrentGuests);
+
+    const priceMultiplier = (milestones.m3 ? 1.2 : 1.0) * viewMultiplier;
+
+    let tentIncome = 0;
+    let rvIncome = 0;
+    let vipIncome = 0;
+    allCurrentGuests.forEach(g => {
+      if (g.type === 'tent') tentIncome += Math.round(120 * priceMultiplier);
+      else if (g.type === 'rv') rvIncome += Math.round(250 * priceMultiplier);
+      else if (g.type === 'family') rvIncome += Math.round(280 * priceMultiplier);
+    });
+
+    plots.forEach(p => {
+      if (p.type === 'vip') vipIncome += Math.round(600 * priceMultiplier);
+    });
+
+    const kioskBonus = kioskCount * allCurrentGuests.length * 45;
+    const saunaBonus = saunaCount * 400;
+    const golfBonus = golfCount * 600;
+    const restaurantBonus = restaurantCount * 1200;
+    const shellfishBonus = shellfishCount * 1400;
+    const spaBonus = spaCount * 1800;
+    const pierBonus = pierCount * 150;
+    const canoeBonus = canoeCount * 300;
+    const beachvolleyBonus = beachvolleyCount * 250;
+
+    const rawTotalIncome = tentIncome + rvIncome + vipIncome + kioskBonus + saunaBonus + golfBonus + restaurantBonus + shellfishBonus + spaBonus + pierBonus + canoeBonus + beachvolleyBonus;
+    const totalIncome = Math.round(rawTotalIncome * revenueFactor);
+
+    const maintenanceCost = currentCampsite.id >= 3 ? Math.round(300 * costFactor) : 0;
+    const netIncome = totalIncome - maintenanceCost;
+
+    setMoney(m => Math.max(0, m + netIncome));
+    setStats(s => ({
+      ...s,
+      totalEarned: s.totalEarned + Math.max(0, netIncome),
+      guestsHosted: s.guestsHosted + newGuestsList.length
+    }));
+
+    soundFX.playCash();
+
+    const grassGrowthRate = currentCampsite.id >= 2 ? 25 : 20;
+    setPlots(plots.map(p => {
+      const isGrass = (activeTerrain[p.id] ?? 'grass') === 'grass';
+      if (!isGrass) return { ...p, grassLevel: 0 };
+      return {
+        ...p,
+        grassLevel: Math.min(100, p.grassLevel + Math.floor(Math.random() * 20) + grassGrowthRate)
+      };
+    }));
+
+    const sampleReviews = newCheckoutReviews.length > 0 
+      ? newCheckoutReviews.map(r => r.text) 
+      : ["Lugn och harmonisk natt."];
+
+    setOvernightSummary({
+      income: netIncome,
+      kioskBonus,
+      newGuestsCount: newGuestsList.length,
+      departedCount: newlyDeparted.length,
+      reviews: sampleReviews.slice(0, 2),
+      morningEventTitle: `Soluppgång på ${currentCampsite.name}`,
+      morningEventDesc: `Fågelkvitter och frisk luft välkomnar dagen. ${maintenanceCost > 0 ? `(Underhållskostnad: -${maintenanceCost} kr)` : ''}`
+    });
+
+    const nextDay = day + 1;
+    addLog(`Dag ${nextDay} gryr på ${currentCampsite.name}. Nettointäkt: ${netIncome} kr (Säsong ${season}).`, 'success');
+    setDay(nextDay);
+
+    // Single ~22% daily roll for random events: never on Day 1, never back-to-back (>= 2 calm days in between)
+    const hasBuiltPlots = plots.some(p => p.type !== 'overgrown' && p.type !== 'cleared');
+    const daysSinceLastProblem = nextDay - lastProblemDay;
+    const isEligibleDayForProblem = day > 1 && nextDay > 2 && daysSinceLastProblem >= 3;
+    if (hasBuiltPlots && isEligibleDayForProblem && Math.random() < 0.22) {
+      setLastProblemDay(nextDay);
+      setTimeout(() => {
+        setProblemWarning(null);
+        setCurrentProblem(generateRandomProblem());
+        soundFX.playAlert();
+        addLog('⚠️ Ett gästproblem har uppstått på campingen!', 'warning');
+      }, 1500);
+    }
+  };
+
+  const selectedPlot = plots.find(p => p.id === selectedPlotId);
+
+  // Keep floating speech-bubble anchor synced to the clicked cell & dismiss on Escape
+  useEffect(() => {
+    if (selectedPlotId === null || isTerrainEditMode || activeTab !== 'camping') {
+      setPopoverRect(null);
+      return;
+    }
+    const updateAnchor = () => {
+      const cellEl = mapGridRef.current?.querySelector(`[data-plot-id="${selectedPlotId}"]`) as HTMLElement | null;
+      if (!cellEl) {
+        setPopoverRect(null);
+        return;
+      }
+      const rect = cellEl.getBoundingClientRect();
+      setPopoverRect({
+        left: rect.left,
+        top: rect.top,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height
+      });
+    };
+    updateAnchor();
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedPlotId(null);
+    };
+    window.addEventListener('resize', updateAnchor);
+    window.addEventListener('scroll', updateAnchor, true);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('resize', updateAnchor);
+      window.removeEventListener('scroll', updateAnchor, true);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [selectedPlotId, isTerrainEditMode, activeTab, currentCampsiteId]);
+
+  const navigateTab = (tab: 'camping' | 'reception' | 'map' | 'marketing' | 'reviews' | 'stats' | 'achievements' | 'help') => {
+    setActiveTab(tab);
+    setSelectedPlotId(null);
+    setIsMobileMenuOpen(false);
+    setIsMoreMenuOpen(false);
+  };
+
+  return (
+    <div className="h-[100dvh] overflow-hidden bg-[#f4f1ea] text-[#2b3a32] flex flex-col font-sans selection:bg-[#a3b18a] selection:text-white">
+      {/* Lawn Mower Driving Animation Overlay */}
+      {isMowingAnimation && (
+        <div className="fixed inset-0 pointer-events-none z-50 flex items-center overflow-hidden">
+          <div className="absolute text-5xl animate-drive flex items-center gap-2">
+            <span>🚜</span>
+            <span className="text-xl">🌱🌿🌾✨</span>
+          </div>
+        </div>
+      )}
+
+      {/* Top Header: Compact Single-Row Navigation & Actions */}
+      <header className="bg-white border-b border-stone-200 sticky top-0 z-40 px-2.5 sm:px-4 py-1.5 shadow-xs">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 whitespace-nowrap">
+          {/* Brand */}
+          <button
+            type="button"
+            onClick={() => navigateTab('camping')}
+            className="flex items-center gap-1.5 text-left cursor-pointer shrink-0 group"
+            title={`${currentCampsite.name} (${currentCampsite.location})`}
+          >
+            <span className="w-7 h-7 rounded-lg bg-[#1b4332] text-white flex items-center justify-center text-sm shadow-xs group-hover:scale-105 transition-transform">
+              {currentCampsite.imageEmoji}
+            </span>
+            <span className="font-extrabold text-sm sm:text-base tracking-tight text-[#1b4332]">
+              Campingchefen
+            </span>
+            {isPlusUnlocked && (
+              <span className="bg-yellow-400 text-stone-950 text-[9px] font-black px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5">
+                <Crown className="w-2.5 h-2.5 fill-stone-950" /> PLUS
+              </span>
+            )}
+          </button>
+
+          {/* Desktop Single-Row Navigation */}
+          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0">
+            <button
+              onClick={() => navigateTab('camping')}
+              className={`px-2 py-1 rounded-lg font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                activeTab === 'camping' ? 'bg-[#1b4332] text-white shadow-xs' : 'text-[#2b3a32] hover:bg-stone-100'
+              }`}
+            >
+              <TreePine className="w-3.5 h-3.5" />
+              <span>{t.tabPlots}</span>
+            </button>
+
+            <button
+              onClick={() => navigateTab('map')}
+              className={`px-2 py-1 rounded-lg font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                activeTab === 'map' ? 'bg-[#1b4332] text-white shadow-xs' : 'text-[#2b3a32] hover:bg-stone-100'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5 text-[#bc6c25]" />
+              <span>{t.tabSwitchCampsite}</span>
+            </button>
+
+            <button
+              onClick={() => navigateTab('reception')}
+              className={`px-2 py-1 rounded-lg font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap relative ${
+                activeTab === 'reception' ? 'bg-[#1b4332] text-white shadow-xs' : 'text-[#2b3a32] hover:bg-stone-100'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>{t.tabReception}</span>
+              {guests.length > 0 && (
+                <span className="bg-[#bc6c25] text-white text-[9px] font-bold px-1.5 rounded-full leading-tight">
+                  {guests.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => navigateTab('marketing')}
+              className={`px-2 py-1 rounded-lg font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                activeTab === 'marketing' ? 'bg-[#1b4332] text-white shadow-xs' : 'text-[#2b3a32] hover:bg-stone-100'
+              }`}
+            >
+              <Megaphone className="w-3.5 h-3.5" />
+              <span>{t.tabMarketing}</span>
+              {campaigns.length > 0 && (
+                <span className="bg-emerald-600 text-white text-[9px] font-bold px-1.5 rounded-full leading-tight">
+                  {campaigns.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => navigateTab('stats')}
+              className={`px-2 py-1 rounded-lg font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                activeTab === 'stats' ? 'bg-[#1b4332] text-white shadow-xs' : 'text-[#2b3a32] hover:bg-stone-100'
+              }`}
+            >
+              <BarChart2 className="w-3.5 h-3.5" />
+              <span>{t.tabStats}</span>
+            </button>
+
+            <button
+              onClick={() => navigateTab('reviews')}
+              className={`px-2 py-1 rounded-lg font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                activeTab === 'reviews' ? 'bg-[#1b4332] text-white shadow-xs' : 'text-[#2b3a32] hover:bg-stone-100'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{t.tabReviews} ({reviewsList.length})</span>
+            </button>
+
+            {/* Desktop "Mer" Dropdown */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsMoreMenuOpen(v => !v)}
+                className={`px-2 py-1 rounded-lg font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  activeTab === 'achievements' || activeTab === 'help' || isMoreMenuOpen
+                    ? 'bg-stone-200 text-[#1b4332]'
+                    : 'text-[#2b3a32] hover:bg-stone-100'
+                }`}
+              >
+                <span>{t.tabMore}</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+
+              {isMoreMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setIsMoreMenuOpen(false)} />
+                  <div className="absolute right-0 mt-1.5 w-60 bg-white rounded-xl shadow-xl border border-stone-200 py-1.5 z-40 text-xs flex flex-col">
+                    <button
+                      onClick={() => navigateTab('achievements')}
+                      className="px-3 py-2 text-left hover:bg-stone-50 flex items-center gap-2 font-semibold text-stone-700 cursor-pointer"
+                    >
+                      <Award className="w-3.5 h-3.5 text-amber-600" />
+                      <span>{t.tabAchievements}</span>
+                    </button>
+                    <button
+                      onClick={() => navigateTab('help')}
+                      className="px-3 py-2 text-left hover:bg-stone-50 flex items-center gap-2 font-semibold text-stone-700 cursor-pointer"
+                    >
+                      <Info className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>{t.tabHelp}</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setActiveTab('camping');
+                        setSelectedPlotId(null);
+                        setTerrainEditorWarning(null);
+                        setIsTerrainEditMode(v => !v);
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="px-3 py-2 text-left hover:bg-emerald-50 flex items-center gap-2 font-semibold text-[#1b4332] cursor-pointer"
+                    >
+                      <span>{t.terrainEditorBtn}</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        toggleSound();
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="px-3 py-2 text-left hover:bg-stone-50 flex items-center gap-2 font-semibold text-stone-700 cursor-pointer"
+                    >
+                      {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-700" /> : <VolumeX className="w-3.5 h-3.5 text-stone-400" />}
+                      <span>{soundEnabled ? t.soundOn : t.soundOff}</span>
+                    </button>
+                    <div className="my-1 border-t border-stone-100" />
+                    {user ? (
+                      <div className="px-3 py-1.5 flex items-center justify-between gap-2">
+                        <span className="font-semibold text-stone-700 truncate">{user.displayName || user.email}</span>
+                        <button
+                          onClick={() => {
+                            handleSignOut();
+                            setIsMoreMenuOpen(false);
+                          }}
+                          className="text-red-600 hover:underline text-[11px] font-bold cursor-pointer shrink-0"
+                        >
+                          {t.logout}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          setLoginError(null);
+                          setShowLoginModal(true);
+                          setIsMoreMenuOpen(false);
+                        }}
+                        className="px-3 py-2 text-left hover:bg-stone-50 flex items-center gap-2 font-semibold text-stone-800 cursor-pointer"
+                      >
+                        <span>🔐 {t.loginGoogle}</span>
+                      </button>
+                    )}
+                    {isAdmin && (
+                      <button
+                        onClick={() => {
+                          setShowAdminModal(true);
+                          setIsMoreMenuOpen(false);
+                        }}
+                        className="px-3 py-2 text-left hover:bg-amber-50 flex items-center gap-2 font-bold text-amber-800 cursor-pointer"
+                      >
+                        <span>🛡️ {t.adminPanel}</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        setIsMoreMenuOpen(false);
+                        handleRestartCurrentLevel();
+                      }}
+                      className="px-3 py-2 text-left hover:bg-amber-50 flex items-center gap-2 font-semibold text-amber-800 cursor-pointer"
+                    >
+                      <span>{t.restartCurrentBana}</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setIsMoreMenuOpen(false);
+                        handleRestartCareer();
+                      }}
+                      className="px-3 py-2 text-left hover:bg-red-50 flex items-center gap-2 font-semibold text-red-700 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{t.restartCareer}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </nav>
+
+          {/* Right Quick Actions + Language Flag Switcher + Mobile Hamburger */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Flag Language Selector */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsLangMenuOpen(v => !v)}
+                className="bg-stone-50 hover:bg-stone-100 border border-stone-200 text-[#1b4332] font-bold px-2 py-1 rounded-lg text-xs flex items-center gap-1 cursor-pointer shadow-2xs transition-colors"
+                title={`Language: ${currentLangOption.nativeName}`}
+                aria-label={`Language: ${currentLangOption.nativeName}`}
+              >
+                <span className="text-sm leading-none">{currentLangOption.flag}</span>
+                <span className="hidden xl:inline uppercase text-[11px]">{currentLangOption.code}</span>
+                <ChevronDown className="w-3 h-3 text-stone-500" />
+              </button>
+
+              {isLangMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setIsLangMenuOpen(false)} />
+                  <div className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl shadow-xl border border-stone-200 py-1.5 z-40 text-xs flex flex-col">
+                    {LANGUAGES.map(langOpt => (
+                      <button
+                        key={langOpt.code}
+                        type="button"
+                        onClick={() => {
+                          setLanguage(langOpt.code);
+                          setIsLangMenuOpen(false);
+                        }}
+                        className={`px-3 py-1.5 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                          language === langOpt.code
+                            ? 'bg-[#e9f5ec] text-[#1b4332] font-extrabold'
+                            : 'text-stone-700 hover:bg-stone-50 font-semibold'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className="text-base leading-none">{langOpt.flag}</span>
+                          <span>{langOpt.nativeName}</span>
+                        </span>
+                        {language === langOpt.code && <Check className="w-3.5 h-3.5 text-emerald-700" />}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {!isAppInstalled && (
+              <button
+                type="button"
+                onClick={handleInstallAppClick}
+                className="inline-flex bg-[#e9f5ec] hover:bg-[#d8f3dc] text-[#1b4332] border border-[#52b788]/60 font-bold px-2 sm:px-2.5 py-1 rounded-lg shadow-2xs transition-colors items-center gap-1 text-xs cursor-pointer whitespace-nowrap shrink-0"
+                title={t.installApp}
+              >
+                <span>📲</span>
+                <span className="hidden sm:inline">{t.installApp}</span>
+                <span className="sm:hidden">{t.installAppShort}</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                setShowEcosystemModal(true);
+              }}
+              className="hidden sm:inline-flex bg-[#f4f1ea] hover:bg-[#faedcd] text-[#1b4332] border border-[#d4a373]/60 font-bold px-2.5 py-1 rounded-lg transition-colors items-center gap-1 text-xs cursor-pointer"
+              title={t.ecoModalTitle}
+            >
+              <span>🎪</span>
+              <span className="hidden xl:inline">{t.moreApps}</span>
+              <span className="xl:hidden">{t.moreAppsShort}</span>
+            </button>
+
+            {!isPlusUnlocked && (
+              <button
+                onClick={() => setShowPlusModal(true)}
+                className="hidden sm:inline-flex bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-600 hover:to-yellow-500 text-stone-950 font-bold px-2.5 py-1 rounded-lg shadow-xs items-center gap-1 text-xs cursor-pointer"
+                title={t.plusModalTitle}
+              >
+                <Crown className="w-3.5 h-3.5 fill-stone-950" />
+                <span>{t.plusButton}</span>
+              </button>
+            )}
+
+            {nextCampsite && canAdvanceToNextCampsite && (
+              <button
+                type="button"
+                onClick={() => handleSwitchCampsite(nextCampsite.id)}
+                className="bg-gradient-to-r from-amber-400 via-yellow-400 to-emerald-500 hover:from-amber-500 hover:to-emerald-600 text-stone-950 font-extrabold px-2.5 sm:px-3 py-1 rounded-lg shadow-md border border-amber-300 transition-all flex items-center gap-1 text-xs cursor-pointer whitespace-nowrap shrink-0 animate-pulse"
+                title={`${t.nextCampsite} (${nextCampsite.name})`}
+              >
+                <span>🚀</span>
+                <span className="hidden md:inline">{t.nextCampsite}</span>
+                <span className="md:hidden">{t.nextCampsiteShort}</span>
+              </button>
+            )}
+
+            <button
+              onClick={handleNextDay}
+              className="bg-[#d4a373] hover:bg-[#bc6c25] text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg shadow-xs transition-all flex items-center gap-1 active:scale-95 text-xs cursor-pointer"
+              title={t.nextDay}
+            >
+              <span>{t.nextDay}</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(v => !v)}
+              className="lg:hidden px-2 py-1 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 text-[#1b4332] font-bold text-xs flex items-center gap-1 cursor-pointer"
+              aria-label={t.mobileMenu}
+              aria-expanded={isMobileMenuOpen}
+            >
+              {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              <span>{t.mobileMenu}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile / Tablet Collapsible Menu Drawer */}
+        {isMobileMenuOpen && (
+          <div className="lg:hidden mt-2 pt-2 border-t border-stone-200 max-w-7xl mx-auto flex flex-col gap-2 pb-1 animate-fade-in">
+            {/* Mobile Flag Language Switcher */}
+            <div className="flex items-center gap-1 flex-wrap bg-stone-50 p-1.5 rounded-xl border border-stone-200">
+              {LANGUAGES.map(langOpt => (
+                <button
+                  key={langOpt.code}
+                  type="button"
+                  onClick={() => setLanguage(langOpt.code)}
+                  className={`px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                    language === langOpt.code
+                      ? 'bg-[#1b4332] text-white shadow-xs'
+                      : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-100'
+                  }`}
+                >
+                  <span>{langOpt.flag}</span>
+                  <span>{langOpt.nativeName}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
+              <button
+                onClick={() => navigateTab('camping')}
+                className={`px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'camping' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+                }`}
+              >
+                <TreePine className="w-3.5 h-3.5" />
+                <span>{t.tabPlots}</span>
+              </button>
+              <button
+                onClick={() => navigateTab('map')}
+                className={`px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'map' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+                }`}
+              >
+                <Compass className="w-3.5 h-3.5 text-[#d4a373]" />
+                <span>{t.tabSwitchCampsite}</span>
+              </button>
+              <button
+                onClick={() => navigateTab('reception')}
+                className={`px-2.5 py-2 rounded-xl font-semibold flex items-center justify-between cursor-pointer ${
+                  activeTab === 'reception' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+                }`}
+              >
+                <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5" />{t.tabReception}</span>
+                {guests.length > 0 && <span className="bg-[#bc6c25] text-white text-[10px] px-1.5 rounded-full">{guests.length}</span>}
+              </button>
+              <button
+                onClick={() => navigateTab('marketing')}
+                className={`px-2.5 py-2 rounded-xl font-semibold flex items-center justify-between cursor-pointer ${
+                  activeTab === 'marketing' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+                }`}
+              >
+                <span className="flex items-center gap-1.5"><Megaphone className="w-3.5 h-3.5" />{t.tabMarketing}</span>
+                {campaigns.length > 0 && <span className="bg-emerald-600 text-white text-[10px] px-1.5 rounded-full">{campaigns.length}</span>}
+              </button>
+              <button
+                onClick={() => navigateTab('stats')}
+                className={`px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'stats' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+                }`}
+              >
+                <BarChart2 className="w-3.5 h-3.5" />
+                <span>{t.tabStats}</span>
+              </button>
+              <button
+                onClick={() => navigateTab('reviews')}
+                className={`px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'reviews' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>{t.tabReviews} ({reviewsList.length})</span>
+              </button>
+              <button
+                onClick={() => navigateTab('achievements')}
+                className={`px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'achievements' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+                }`}
+              >
+                <Award className="w-3.5 h-3.5" />
+                <span>{t.tabAchievements}</span>
+              </button>
+              <button
+                onClick={() => navigateTab('help')}
+                className={`px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'help' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+                }`}
+              >
+                <Info className="w-3.5 h-3.5" />
+                <span>{t.tabHelp}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-stone-100 text-xs">
+
+              {!isAppInstalled && (
+                <button
+                  type="button"
+                  onClick={handleInstallAppClick}
+                  className="bg-[#e9f5ec] hover:bg-[#d8f3dc] text-[#1b4332] border border-[#52b788]/70 font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>📲 {t.installApp}</span>
+                </button>
+              )}
+
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setShowEcosystemModal(true);
+                }}
+                className="bg-[#faedcd] text-[#1b4332] border border-[#d4a373]/60 font-bold px-3 py-1.5 rounded-xl flex items-center gap-1 cursor-pointer"
+              >
+                <span>🎪 {t.ecoModalTitle}</span>
+              </button>
+
+              {!isPlusUnlocked && (
+                <button
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setShowPlusModal(true);
+                  }}
+                  className="bg-amber-400 text-stone-950 font-bold px-3 py-1.5 rounded-xl flex items-center gap-1 cursor-pointer"
+                >
+                  <Crown className="w-3.5 h-3.5 fill-stone-950" />
+                  <span>{t.plusButton} (29 {t.moneyLabel})</span>
+                </button>
+              )}
+
+              <button
+                onClick={toggleSound}
+                className="bg-stone-100 text-stone-700 font-semibold px-2.5 py-1.5 rounded-xl flex items-center gap-1 cursor-pointer"
+              >
+                {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span>{soundEnabled ? t.soundOn : t.soundOff}</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setActiveTab('camping');
+                  setSelectedPlotId(null);
+                  setTerrainEditorWarning(null);
+                  setIsTerrainEditMode(v => !v);
+                  setIsMobileMenuOpen(false);
+                }}
+                className="bg-emerald-50 text-[#1b4332] border border-emerald-200 font-bold px-2.5 py-1.5 rounded-xl flex items-center gap-1 cursor-pointer"
+              >
+                <span>{t.terrainEditorBtn}</span>
+              </button>
+
+              {user ? (
+                <button
+                  onClick={() => {
+                    handleSignOut();
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className="bg-stone-100 text-stone-700 font-semibold px-2.5 py-1.5 rounded-xl cursor-pointer truncate"
+                >
+                  {t.logout} ({user.displayName || user.email})
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setLoginError(null);
+                    setShowLoginModal(true);
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className="bg-stone-100 text-stone-800 font-semibold px-2.5 py-1.5 rounded-xl cursor-pointer"
+                >
+                  🔐 {t.loginGoogle}
+                </button>
+              )}
+
+              {isAdmin && (
+                <button
+                  onClick={() => {
+                    setShowAdminModal(true);
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className="bg-amber-100 text-amber-900 font-bold px-2.5 py-1.5 rounded-xl cursor-pointer"
+                >
+                  🛡️ {t.adminPanel}
+                </button>
+              )}
+
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  handleRestartCurrentLevel();
+                }}
+                className="bg-amber-50 text-amber-900 border border-amber-300 font-semibold px-2.5 py-1.5 rounded-xl flex items-center gap-1 cursor-pointer"
+              >
+                <span>{t.restartCurrentBana}</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  handleRestartCareer();
+                }}
+                className="bg-red-50 text-red-700 border border-red-200 font-semibold px-2.5 py-1.5 rounded-xl flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{t.restartCareer}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Slimmed Green Status Bar: Strictly 1 Compact Row (Dag/Säsong, Kassa, Betyg ONLY) */}
+      <div className="bg-[#1b4332] text-white px-3 py-1.5 shadow-sm shrink-0">
+        <div className="max-w-7xl mx-auto flex items-center justify-between sm:justify-center sm:gap-10 text-xs sm:text-sm font-bold whitespace-nowrap tabular-nums">
+          <span>📅 {t.dayLabel} {day} · {t.seasonLabel} {season}</span>
+          <span>💰 {money.toLocaleString()} {t.moneyLabel}</span>
+          <span>⭐ {rating.toFixed(1)}</span>
+        </div>
+      </div>
+
+      {/* Low Cash Warning Banner (< 2 000 kr) */}
+      {(() => {
+        const rentablePlotsCount = plots.filter(
+          p => p.type === 'tent' || p.type === 'rv' || p.type === 'vip'
+        ).length;
+        const isLowCash = money < 2000;
+        const isSoftLocked = money < 500 && rentablePlotsCount === 0;
+
+        return (
+          <>
+            {isLowCash && (
+              <div className="bg-amber-100 border-b border-amber-300 text-amber-950 px-3 py-1.5 text-xs font-bold shrink-0">
+                <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-2 text-center">
+                  <span>{t.lowCashWarning}</span>
+                  {isSoftLocked && (
+                    <button
+                      type="button"
+                      onClick={() => handleRestartCurrentLevel(true)}
+                      className="bg-[#1b4332] hover:bg-[#2d6a4f] text-white px-2.5 py-0.5 rounded-lg text-[11px] font-bold shadow-xs cursor-pointer whitespace-nowrap"
+                    >
+                      {t.restartCurrentBana}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Insufficient Funds Toast Warning */}
+            {insufficientFundsWarning && (
+              <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[60] max-w-md w-[calc(100%-1.5rem)] bg-red-600 text-white px-3.5 py-2 rounded-xl shadow-xl border border-red-400 text-xs font-bold flex items-center justify-between gap-2 animate-fade-in">
+                <span>{insufficientFundsWarning}</span>
+                <button
+                  type="button"
+                  onClick={() => setInsufficientFundsWarning(null)}
+                  className="text-white/85 hover:text-white font-black px-1 cursor-pointer"
+                  aria-label="Stäng varning"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            {/* Automatic Soft-Lock / Bankruptcy Helper Box (< 500 kr & 0 rentable camping plots) */}
+            {isSoftLocked && !softLockDismissed && (
+              <div className="fixed inset-0 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+                <div className="bg-[#fefae0] rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border-4 border-amber-500 flex flex-col gap-4 relative">
+                  <button
+                    type="button"
+                    onClick={() => setSoftLockDismissed(true)}
+                    className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/85 hover:bg-white text-stone-500 hover:text-stone-800 font-bold flex items-center justify-center shadow-xs border border-stone-200 cursor-pointer"
+                    aria-label="Stäng"
+                  >
+                    ✕
+                  </button>
+
+                  <div className="flex items-center gap-3 pr-8">
+                    <div className="w-12 h-12 rounded-2xl bg-amber-100 border border-amber-300 flex items-center justify-center text-2xl shrink-0">
+                      💸
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-black text-[#1b4332]">Pengarna har tagit slut!</h3>
+                      <p className="text-xs text-stone-600">
+                        Kassa: <strong>{money.toLocaleString()} kr</strong> · Uthyrbara campingtomter: <strong>0</strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="text-xs sm:text-sm text-stone-700 bg-white p-3.5 rounded-2xl border border-amber-200 leading-relaxed">
+                    Du har under <strong>500 kr</strong> kvar i kassan och inga uthyrbara tält- eller ställplatser byggda ännu. Starta om nuvarande bana för att börja fräscht med ren originalkarta och full startkassa!
+                  </p>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRestartCurrentLevel(true)}
+                      className="flex-1 bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-2.5 px-4 rounded-xl shadow-sm transition-colors text-xs sm:text-sm cursor-pointer"
+                    >
+                      🔄 Starta om nuvarande bana
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSoftLockDismissed(true)}
+                      className="bg-white hover:bg-stone-100 text-stone-700 border border-stone-300 font-semibold py-2.5 px-4 rounded-xl text-xs sm:text-sm cursor-pointer"
+                    >
+                      Stanna kvar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        );
+      })()}
+
+      {/* Main Content Area */}
+      <main className={`max-w-7xl mx-auto w-full p-2 sm:p-3 flex-1 min-h-0 flex flex-col gap-2 ${activeTab === 'camping' ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto'}`}>
+        {activeTab === 'camping' && (
+          <div className="w-full flex flex-col">
+            {/* Full-Screen Dynamic Camping Map */}
+            <div className="w-full bg-white rounded-2xl shadow-sm border border-stone-200 p-2 sm:p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-1.5">
+                <div className="min-w-0 flex items-center gap-2">
+                  <h2 className="text-sm sm:text-base font-bold text-[#1b4332] truncate">
+                    {currentCampsite.name} ({currentCampsite.location})
+                  </h2>
+                  <span className="hidden md:inline text-[11px] text-stone-400">
+                    {t.clickToBuildHint}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {nextCampsite && canAdvanceToNextCampsite && (
+                    <button
+                      onClick={() => handleSwitchCampsite(nextCampsite.id)}
+                      className="bg-gradient-to-r from-amber-400 via-yellow-400 to-emerald-500 hover:from-amber-500 hover:to-emerald-600 text-stone-950 px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-amber-300 shadow-sm cursor-pointer flex items-center gap-1 animate-pulse"
+                    >
+                      <span>🚀 {t.nextCampsite}</span>
+                    </button>
+                  )}
+                  <div className="hidden xl:flex items-center gap-2 text-[11px] text-stone-600">
+                    <span>🟩 {t.grassLabel}</span>
+                    <span>🏖️ {t.beachLabel}</span>
+                    <span>🌊 {t.waterLabel}</span>
+                    <span>🛣️ {t.roadLabel}</span>
+                    <span>🌲 {t.forestLabel}</span>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setSelectedPlotId(null);
+                      setTerrainEditorWarning(null);
+                      setIsTerrainEditMode(v => !v);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shadow-xs ${
+                      isTerrainEditMode
+                        ? 'bg-amber-500 text-stone-950 border-amber-600'
+                        : 'bg-emerald-50 hover:bg-emerald-100 text-[#1b4332] border-emerald-300'
+                    }`}
+                  >
+                    {isTerrainEditMode ? t.exitTerrainEditorBtn : t.terrainEditorBtn}
+                  </button>
+                </div>
+              </div>
+
+              {/* Public Terrain Editor Toolbar (Available to ALL players with clear landscaping costs) */}
+              {isTerrainEditMode && (
+                <div className="bg-amber-50 border border-amber-300 rounded-xl p-2.5 flex flex-col gap-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {(
+                        [
+                          { key: 'grass' as TerrainType, priceHint: `800 / 2 500 ${t.moneyLabel}` },
+                          { key: 'road' as TerrainType, priceHint: `600 ${t.moneyLabel}` },
+                          { key: 'water' as TerrainType, priceHint: `1 500 ${t.moneyLabel}` },
+                          { key: 'forest' as TerrainType, priceHint: `400 ${t.moneyLabel}` },
+                          { key: 'beach' as TerrainType, priceHint: `700 ${t.moneyLabel}` }
+                        ]
+                      ).map(({ key: tKey, priceHint }) => {
+                        const meta = TERRAIN_META[tKey];
+                        const active = activeTerrainBrush === tKey;
+                        return (
+                          <button
+                            key={tKey}
+                            onClick={() => {
+                              setActiveTerrainBrush(tKey);
+                              setTerrainEditorWarning(null);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg font-bold border text-[11px] cursor-pointer transition-all flex items-center gap-1.5 ${
+                              active
+                                ? `${meta.brushBg} ring-2 ring-[#1b4332] shadow-xs`
+                                : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'
+                            }`}
+                          >
+                            <span>{meta.emoji}</span>
+                            <span>{getTerrainLabel(tKey)}</span>
+                            <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded ${active ? 'bg-black/15' : 'bg-stone-100 text-stone-600'}`}>
+                              {priceHint}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {isAdmin && (
+                        <>
+                          <button
+                            onClick={handleCopyTerrainArray}
+                            className="bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold px-2.5 py-1 rounded-lg text-[11px] cursor-pointer shadow-xs transition-colors"
+                          >
+                            {terrainCopied ? '✓ Kopierad!' : '📋 Kopiera terräng-array'}
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (confirm(`Återställa ${currentCampsite.location}s terräng till standardkartan?`)) {
+                                const resetTerrain = resolveCampsiteGrid(currentCampsite).terrain;
+                                activeTerrainRef.current = resetTerrain;
+                                try {
+                                  localStorage.removeItem(getSiteGridStorageKey(currentCampsite.id));
+                                } catch (e) {}
+                                setTerrainBySite(prev => ({
+                                  ...prev,
+                                  [currentCampsite.id]: resetTerrain
+                                }));
+                                setPlots(createInitialPlotsForCampsite(currentCampsite.cols, currentCampsite.rows, resetTerrain));
+                              }
+                            }}
+                            className="bg-white hover:bg-stone-100 text-stone-600 border border-stone-300 font-semibold px-2 py-1 rounded-lg text-[11px] cursor-pointer"
+                            title="Återställ standardterräng (Admin)"
+                          >
+                            ↺
+                          </button>
+                        </>
+                      )}
+                      <button
+                        onClick={() => {
+                          setIsTerrainEditMode(false);
+                          setTerrainEditorWarning(null);
+                        }}
+                        className="bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold px-2.5 py-1 rounded-lg text-[11px] cursor-pointer"
+                      >
+                        {t.exitTerrainEditorBtn}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-950/85 border-t border-amber-200/80 pt-1.5">
+                    <span>
+                      <strong>Prislista:</strong> Väg→Gräs <strong>800 kr</strong> · Gräs→Väg <strong>600 kr</strong> · Vatten→Gräs (bygga ö) <strong>2 500 kr</strong> · Gräs→Vatten/Damm <strong>1 500 kr</strong> · Skog <strong>400 kr</strong>
+                    </span>
+                    {hoveredTerrainPlotId !== null && (() => {
+                      const fromT = activeTerrain[hoveredTerrainPlotId] ?? 'grass';
+                      const hoverCost = getTerrainChangeCost(fromT, activeTerrainBrush);
+                      return fromT !== activeTerrainBrush ? (
+                        <span className="font-bold text-[#1b4332] bg-white px-2 py-0.5 rounded-md border border-amber-300 shrink-0">
+                          {TERRAIN_META[fromT].label} → {TERRAIN_META[activeTerrainBrush].label}: {hoverCost.toLocaleString()} kr
+                        </span>
+                      ) : null;
+                    })()}
+                  </div>
+
+                  {terrainEditorWarning && (
+                    <div className="bg-red-50 border border-red-300 text-red-800 rounded-lg px-2.5 py-1.5 text-xs font-semibold flex items-center justify-between gap-2">
+                      <span>{terrainEditorWarning}</span>
+                      <button
+                        type="button"
+                        onClick={() => setTerrainEditorWarning(null)}
+                        className="text-red-600 hover:text-red-900 font-bold cursor-pointer px-1"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Unified Map & Grid Area (Single Source of Truth in both Editor & Play Mode) */}
+              <div
+                key={`map-grid-${currentCampsite.id}`}
+                ref={mapGridRef}
+                className={`relative w-full mx-auto rounded-xl overflow-hidden select-none ${
+                  currentCampsite.backgroundImage
+                    ? 'shadow-md border border-stone-300 bg-[#1f4959]'
+                    : 'shadow-sm border border-stone-200 bg-gradient-to-br from-emerald-950/90 via-[#1b4332] to-emerald-900'
+                }`}
+                style={{
+                  aspectRatio: `${activeGrid.cols} / ${activeGrid.rows}`,
+                  maxWidth: `calc((100dvh - ${isTerrainEditMode ? 245 : 145}px) * ${activeGrid.cols / activeGrid.rows})`
+                }}
+              >
+                {currentCampsite.backgroundImage && (
+                  <img
+                    src={currentCampsite.backgroundImage}
+                    onError={(e) => {
+                      const target = e.currentTarget;
+                      if (!target.dataset.fallback && currentCampsite.backgroundFallbackImage) {
+                        target.dataset.fallback = '1';
+                        target.src = currentCampsite.backgroundFallbackImage;
+                      }
+                    }}
+                    alt={`Topografisk karta över ${currentCampsite.name}, ${currentCampsite.location}`}
+                    className="w-full h-full object-cover pointer-events-none select-none"
+                    draggable={false}
+                  />
+                )}
+
+                <div
+                  className="absolute inset-0 grid"
+                  style={{
+                    gridTemplateColumns: `repeat(${activeGrid.cols}, minmax(0, 1fr))`,
+                    gridTemplateRows: `repeat(${activeGrid.rows}, minmax(0, 1fr))`
+                  }}
+                >
+                  {(() => {
+                    const originalTerrainArr = resolveCampsiteGrid(currentCampsite).terrain;
+                    return plots.slice(0, activeGrid.total).map(plot => {
+                    const terrain = activeTerrain[plot.id] ?? 'grass';
+                    const origTerrain = originalTerrainArr[plot.id] ?? 'grass';
+                    const isTerrainModified = terrain !== origTerrain;
+                    const terrainMeta = TERRAIN_META[terrain];
+                    const isMowZone = isMowButtonZoneCell(plot.id, activeGrid.cols, activeGrid.rows);
+                    const isBlockedTerrain = terrain === 'road' || terrain === 'forest';
+                    const isSelected = !isMowZone && selectedPlotId === plot.id;
+                    const occupant = guests.find(g => g.plotId === plot.id);
+                    const rowNum = Math.floor(plot.id / activeGrid.cols) + 1;
+                    const colNum = (plot.id % activeGrid.cols) + 1;
+                    const coordLabel = `R${rowNum}:K${colNum}`;
+                    const hasBgImage = Boolean(currentCampsite.backgroundImage);
+
+                    const topNeighbor = rowNum > 1 ? activeTerrain[plot.id - activeGrid.cols] : null;
+                    const bottomNeighbor = rowNum < activeGrid.rows ? activeTerrain[plot.id + activeGrid.cols] : null;
+                    const leftNeighbor = colNum > 1 ? activeTerrain[plot.id - 1] : null;
+                    const rightNeighbor = colNum < activeGrid.cols ? activeTerrain[plot.id + 1] : null;
+
+                    const topLeftNeighbor = rowNum > 1 && colNum > 1 ? activeTerrain[plot.id - activeGrid.cols - 1] : null;
+                    const topRightNeighbor = rowNum > 1 && colNum < activeGrid.cols ? activeTerrain[plot.id - activeGrid.cols + 1] : null;
+                    const bottomLeftNeighbor = rowNum < activeGrid.rows && colNum > 1 ? activeTerrain[plot.id + activeGrid.cols - 1] : null;
+                    const bottomRightNeighbor = rowNum < activeGrid.rows && colNum < activeGrid.cols ? activeTerrain[plot.id + activeGrid.cols + 1] : null;
+
+                    const topWater = topNeighbor === 'water';
+                    const bottomWater = bottomNeighbor === 'water';
+                    const leftWater = leftNeighbor === 'water';
+                    const rightWater = rightNeighbor === 'water';
+
+                    // Land borders around water (map boundary null is treated as continuing water)
+                    const waterLandTop = topNeighbor !== null && !topWater;
+                    const waterLandBottom = bottomNeighbor !== null && !bottomWater;
+                    const waterLandLeft = leftNeighbor !== null && !leftWater;
+                    const waterLandRight = rightNeighbor !== null && !rightWater;
+                    const isIsolatedPond = terrain === 'water' && !topWater && !bottomWater && !leftWater && !rightWater;
+
+                    // Water borders around grass/islands
+                    const shoreTop = terrain === 'grass' && topWater;
+                    const shoreBottom = terrain === 'grass' && bottomWater;
+                    const shoreLeft = terrain === 'grass' && leftWater;
+                    const shoreRight = terrain === 'grass' && rightWater;
+                    const isIslandCell = shoreTop || shoreBottom || shoreLeft || shoreRight;
+                    const isSingleIsolatedIsland = shoreTop && shoreBottom && shoreLeft && shoreRight;
+
+                    // Road auto-tiling neighbors
+                    const roadTop = topNeighbor === 'road';
+                    const roadBottom = bottomNeighbor === 'road';
+                    const roadLeft = leftNeighbor === 'road';
+                    const roadRight = rightNeighbor === 'road';
+
+                    const autoTileMeta = terrainAutoTileMeta[plot.id];
+                    const surroundGrassStyle =
+                      origTerrain === 'beach'
+                        ? 'linear-gradient(145deg, #f3d999 0%, #e7c677 100%)'
+                        : 'linear-gradient(145deg, #569d3b 0%, #3f7e29 55%, #4d9133 100%)';
+
+                    let builtEmoji: string | null = null;
+                    let builtTitle = terrainMeta.label;
+                    let builtBadgeBg = 'bg-white/90 text-[#1b4332] border-stone-300';
+
+                    if (plot.type === 'tent') {
+                      builtEmoji = '⛺';
+                      builtTitle = 'Enkel tältplats';
+                      builtBadgeBg = 'bg-[#d8f3dc]/95 text-[#1b4332] border-[#588157]';
+                    } else if (plot.type === 'rv') {
+                      builtEmoji = '🚐';
+                      builtTitle = 'Ställplats med elstolpe';
+                      builtBadgeBg = 'bg-blue-50/95 text-blue-900 border-blue-400';
+                    } else if (plot.type === 'vip') {
+                      builtEmoji = '👑';
+                      builtTitle = 'VIP-ställplats';
+                      builtBadgeBg = 'bg-cyan-50/95 text-cyan-900 border-yellow-400';
+                    } else if (plot.type === 'service') {
+                      builtEmoji = '🚿';
+                      builtTitle = 'Servicehus & toalett';
+                      builtBadgeBg = 'bg-purple-50/95 text-purple-900 border-purple-400';
+                    } else if (plot.type === 'kiosk') {
+                      builtEmoji = '🍦';
+                      builtTitle = 'Glasskiosk';
+                      builtBadgeBg = 'bg-pink-50/95 text-pink-900 border-pink-400';
+                    } else if (plot.type === 'sauna') {
+                      builtEmoji = '🔥';
+                      builtTitle = 'Vedeldad Bastuflotte';
+                      builtBadgeBg = 'bg-orange-50/95 text-orange-900 border-orange-400';
+                    } else if (plot.type === 'golf') {
+                      builtEmoji = '⛳';
+                      builtTitle = 'Äventyrsgolfbana';
+                      builtBadgeBg = 'bg-green-50/95 text-green-900 border-green-400';
+                    } else if (plot.type === 'restaurant') {
+                      builtEmoji = '🍽️';
+                      builtTitle = 'Campingrestaurang';
+                      builtBadgeBg = 'bg-red-50/95 text-red-900 border-red-400';
+                    } else if (plot.type === 'shellfish') {
+                      builtEmoji = '🦞';
+                      builtTitle = 'Skaldjursrestaurang (Plus)';
+                      builtBadgeBg = 'bg-amber-100/95 text-amber-950 border-yellow-400';
+                    } else if (plot.type === 'spa') {
+                      builtEmoji = '♨️';
+                      builtTitle = 'Fjäll-Spa (Plus)';
+                      builtBadgeBg = 'bg-teal-50/95 text-teal-950 border-yellow-400';
+                    } else if (plot.type === 'pier') {
+                      builtEmoji = '🪵';
+                      builtTitle = 'Brygga';
+                      builtBadgeBg = 'bg-amber-50/95 text-amber-900 border-amber-500';
+                    } else if (plot.type === 'canoe') {
+                      builtEmoji = '🛶';
+                      builtTitle = 'Kanotuthyrning';
+                      builtBadgeBg = 'bg-sky-50/95 text-sky-900 border-sky-400';
+                    } else if (plot.type === 'beachvolley') {
+                      builtEmoji = '🏐';
+                      builtTitle = 'Beachvolleyplan';
+                      builtBadgeBg = 'bg-amber-50/95 text-amber-900 border-amber-400';
+                    }
+
+                    const isBuildableMode = selectedPlotId !== null;
+                    const nonImageBaseTint =
+                      terrain === 'water'
+                        ? 'bg-sky-600/75'
+                        : terrain === 'beach'
+                        ? 'bg-amber-200/85'
+                        : terrain === 'road'
+                        ? 'bg-stone-600/85'
+                        : terrain === 'forest'
+                        ? 'bg-green-950/75'
+                        : 'bg-emerald-700/45';
+
+                    const cellStateClasses = isMowZone
+                      ? `${hasBgImage ? 'border border-transparent' : nonImageBaseTint} cursor-default pointer-events-none`
+                      : isTerrainEditMode
+                      ? `${isTerrainModified ? '' : terrainMeta.overlayTint} border border-dashed border-white/75 hover:brightness-110`
+                      : isBlockedTerrain
+                      ? `${hasBgImage ? 'border border-transparent' : nonImageBaseTint} hover:bg-red-500/45 hover:border-2 hover:border-dashed hover:border-red-400 cursor-not-allowed`
+                      : isSelected
+                      ? `${hasBgImage ? 'bg-white/20' : nonImageBaseTint} border-2 border-yellow-300 ring-2 ring-[#d4a373] z-20`
+                      : isBuildableMode
+                      ? `${hasBgImage ? 'border border-dashed border-white/25 hover:border-white/90 hover:bg-white/15' : `${nonImageBaseTint} hover:border-white/90 hover:bg-white/15`}`
+                      : `${hasBgImage ? 'border border-transparent hover:border hover:border-dashed hover:border-white/85 hover:bg-white/15' : `${nonImageBaseTint} hover:border-white/80 hover:brightness-110`}`;
+
+                    return (
+                      <button
+                        key={plot.id}
+                        data-plot-id={plot.id}
+                        type="button"
+                        disabled={isMowZone}
+                        tabIndex={isMowZone ? -1 : 0}
+                        aria-hidden={isMowZone ? true : undefined}
+                        onMouseDown={() => {
+                          if (isMowZone) return;
+                          if (isTerrainEditMode) {
+                            setIsPaintingTerrain(true);
+                            paintTerrainCell(plot.id);
+                          }
+                        }}
+                        onMouseEnter={() => {
+                          if (isMowZone) {
+                            if (hoveredTerrainPlotId !== null) setHoveredTerrainPlotId(null);
+                            return;
+                          }
+                          if (isTerrainEditMode) {
+                            setHoveredTerrainPlotId(plot.id);
+                            if (isPaintingTerrain) {
+                              paintTerrainCell(plot.id);
+                            }
+                          }
+                        }}
+                        onMouseLeave={() => {
+                          if (isTerrainEditMode && hoveredTerrainPlotId === plot.id) {
+                            setHoveredTerrainPlotId(null);
+                          }
+                        }}
+                        onClick={() => {
+                          if (isMowZone) return;
+                          if (!isTerrainEditMode) {
+                            setSelectedPlotId(prev => (prev === plot.id ? null : plot.id));
+                          }
+                        }}
+                        className={`group relative w-full h-full flex items-center justify-center transition-all ${isMowZone ? '' : 'cursor-pointer'} ${cellStateClasses}`}
+                        title={
+                          isMowZone
+                            ? undefined
+                            : isBlockedTerrain && !isTerrainEditMode
+                            ? `Ruta #${plot.id + 1} (${coordLabel} · ${terrainMeta.label}): Går ej att bygga här`
+                            : `Ruta #${plot.id + 1} (${coordLabel} · ${terrainMeta.label}): ${builtTitle}`
+                        }
+                      >
+                        {/* Real-Time Auto-Tiled Terrain Override Layer (completely covers old background graphic when edited) */}
+                        {(isTerrainModified || !hasBgImage) && (
+                          <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
+                            {/* GRASS (including organic rounded islands in water with sandy shoreline) */}
+                            {terrain === 'grass' && (
+                              <div
+                                className="absolute"
+                                style={{
+                                  top: shoreTop ? '2px' : '0px',
+                                  bottom: shoreBottom ? '2px' : '0px',
+                                  left: shoreLeft ? '2px' : '0px',
+                                  right: shoreRight ? '2px' : '0px',
+                                  borderRadius: isSingleIsolatedIsland
+                                    ? '42% 58% 48% 52% / 48% 44% 56% 50%'
+                                    : undefined,
+                                  borderTopLeftRadius: !isSingleIsolatedIsland && shoreTop && shoreLeft ? '18px' : undefined,
+                                  borderTopRightRadius: !isSingleIsolatedIsland && shoreTop && shoreRight ? '18px' : undefined,
+                                  borderBottomLeftRadius: !isSingleIsolatedIsland && shoreBottom && shoreLeft ? '18px' : undefined,
+                                  borderBottomRightRadius: !isSingleIsolatedIsland && shoreBottom && shoreRight ? '18px' : undefined,
+                                  background: 'linear-gradient(145deg, #5da741 0%, #41842b 58%, #4e9635 100%)',
+                                  borderTop: shoreTop ? '3.5px solid #edd296' : undefined,
+                                  borderBottom: shoreBottom ? '3.5px solid #edd296' : undefined,
+                                  borderLeft: shoreLeft ? '3.5px solid #edd296' : undefined,
+                                  borderRight: shoreRight ? '3.5px solid #edd296' : undefined,
+                                  boxShadow: isIslandCell
+                                    ? 'inset 0 0 0 1.5px rgba(245, 226, 174, 0.35), 0 0 0 1.5px rgba(186, 230, 253, 0.45)'
+                                    : undefined
+                                }}
+                              >
+                                {/* Concave inner corner sandy beach rounding on multi-tile L-shaped islands */}
+                                {!shoreTop && !shoreLeft && topLeftNeighbor === 'water' && (
+                                  <div
+                                    className="absolute top-0 left-0 w-2.5 h-2.5"
+                                    style={{
+                                      background: '#0284c7',
+                                      borderBottomRightRadius: '10px',
+                                      borderRight: '2.5px solid #edd296',
+                                      borderBottom: '2.5px solid #edd296'
+                                    }}
+                                  />
+                                )}
+                                {!shoreTop && !shoreRight && topRightNeighbor === 'water' && (
+                                  <div
+                                    className="absolute top-0 right-0 w-2.5 h-2.5"
+                                    style={{
+                                      background: '#0284c7',
+                                      borderBottomLeftRadius: '10px',
+                                      borderLeft: '2.5px solid #edd296',
+                                      borderBottom: '2.5px solid #edd296'
+                                    }}
+                                  />
+                                )}
+                                {!shoreBottom && !shoreLeft && bottomLeftNeighbor === 'water' && (
+                                  <div
+                                    className="absolute bottom-0 left-0 w-2.5 h-2.5"
+                                    style={{
+                                      background: '#0284c7',
+                                      borderTopRightRadius: '10px',
+                                      borderRight: '2.5px solid #edd296',
+                                      borderTop: '2.5px solid #edd296'
+                                    }}
+                                  />
+                                )}
+                                {!shoreBottom && !shoreRight && bottomRightNeighbor === 'water' && (
+                                  <div
+                                    className="absolute bottom-0 right-0 w-2.5 h-2.5"
+                                    style={{
+                                      background: '#0284c7',
+                                      borderTopLeftRadius: '10px',
+                                      borderLeft: '2.5px solid #edd296',
+                                      borderTop: '2.5px solid #edd296'
+                                    }}
+                                  />
+                                )}
+
+                                {/* Subtle organic grass tufts & meadow wildflowers */}
+                                <svg viewBox="0 0 100 100" className="w-full h-full opacity-55">
+                                  <path
+                                    d="M22 68 Q20 56 17 50 M22 68 Q24 55 27 52"
+                                    stroke="#86efac"
+                                    strokeWidth="2.4"
+                                    strokeLinecap="round"
+                                    fill="none"
+                                  />
+                                  <path
+                                    d="M72 34 Q70 24 67 19 M72 34 Q75 23 78 20"
+                                    stroke="#a3e635"
+                                    strokeWidth="2.2"
+                                    strokeLinecap="round"
+                                    fill="none"
+                                  />
+                                  {plot.id % 3 === 0 && (
+                                    <circle cx="38" cy="28" r="2.4" fill="#fef08a" opacity="0.85" />
+                                  )}
+                                  {plot.id % 4 === 1 && (
+                                    <circle cx="74" cy="72" r="2.1" fill="#ffffff" opacity="0.75" />
+                                  )}
+                                </svg>
+                              </div>
+                            )}
+
+                            {/* WATER (isolated organic forest pond OR seamless connected lake with natural shore) */}
+                            {terrain === 'water' && (
+                              <>
+                                {/* Surrounding meadow/sand base so rounded outer corners reveal natural ground */}
+                                {(isIsolatedPond || waterLandTop || waterLandBottom || waterLandLeft || waterLandRight) && (
+                                  <div
+                                    className="absolute inset-0"
+                                    style={{ background: surroundGrassStyle }}
+                                  />
+                                )}
+
+                                {isIsolatedPond ? (
+                                  <div
+                                    className="absolute inset-[3.5px]"
+                                    style={{
+                                      borderRadius: '44% 56% 50% 48% / 52% 44% 56% 48%',
+                                      background: 'radial-gradient(circle at 38% 35%, #38bdf8 0%, #0284c7 60%, #0369a1 100%)',
+                                      border: '2.5px solid #e3c78d',
+                                      boxShadow: 'inset 0 0 0 2px rgba(186, 230, 253, 0.45), 0 1px 2px rgba(0, 0, 0, 0.25)'
+                                    }}
+                                  >
+                                    <svg viewBox="0 0 100 100" className="w-full h-full overflow-visible">
+                                      {/* River pebbles on upper-left bank */}
+                                      <ellipse cx="18" cy="20" rx="5.5" ry="3.5" fill="#9ca3af" stroke="#6b7280" strokeWidth="1" />
+                                      <ellipse cx="27" cy="14" rx="4" ry="2.6" fill="#d6d3d1" stroke="#78716c" strokeWidth="0.9" />
+                                      {/* Animated pond shimmer waves */}
+                                      <path
+                                        d="M32 45 Q46 39 60 45"
+                                        stroke="#e0f2fe"
+                                        strokeWidth="2.8"
+                                        strokeLinecap="round"
+                                        fill="none"
+                                        className="animate-water-shimmer"
+                                      />
+                                      <path
+                                        d="M40 62 Q52 57 65 62"
+                                        stroke="#bae6fd"
+                                        strokeWidth="2.2"
+                                        strokeLinecap="round"
+                                        fill="none"
+                                        className="animate-water-shimmer"
+                                        style={{ animationDelay: '1.1s' }}
+                                      />
+                                      {/* Swaying lakeside reeds */}
+                                      <g className="animate-reed-sway">
+                                        <path d="M78 86 Q74 70 72 58" stroke="#365314" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+                                        <path d="M83 88 Q84 71 88 60" stroke="#4d7c0f" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+                                        <rect x="70.5" y="55" width="3.2" height="8" rx="1.6" fill="#713f12" />
+                                      </g>
+                                    </svg>
+                                  </div>
+                                ) : (
+                                  <div
+                                    className="absolute"
+                                    style={{
+                                      top: waterLandTop ? '3px' : '0px',
+                                      bottom: waterLandBottom ? '3px' : '0px',
+                                      left: waterLandLeft ? '3px' : '0px',
+                                      right: waterLandRight ? '3px' : '0px',
+                                      borderTopLeftRadius: waterLandTop && waterLandLeft ? '16px' : '0px',
+                                      borderTopRightRadius: waterLandTop && waterLandRight ? '16px' : '0px',
+                                      borderBottomLeftRadius: waterLandBottom && waterLandLeft ? '16px' : '0px',
+                                      borderBottomRightRadius: waterLandBottom && waterLandRight ? '16px' : '0px',
+                                      background: 'linear-gradient(145deg, #0ea5e9 0%, #0284c7 55%, #0369a1 100%)',
+                                      borderTop: waterLandTop ? '2.5px solid #e3c78d' : undefined,
+                                      borderBottom: waterLandBottom ? '2.5px solid #e3c78d' : undefined,
+                                      borderLeft: waterLandLeft ? '2.5px solid #e3c78d' : undefined,
+                                      borderRight: waterLandRight ? '2.5px solid #e3c78d' : undefined
+                                    }}
+                                  >
+                                    {/* Concave inner shoreline curves where lake bends around a land corner */}
+                                    {topWater && leftWater && topLeftNeighbor !== null && topLeftNeighbor !== 'water' && (
+                                      <div
+                                        className="absolute top-0 left-0 w-2.5 h-2.5"
+                                        style={{
+                                          background: '#488c31',
+                                          borderBottomRightRadius: '10px',
+                                          borderRight: '2.5px solid #e3c78d',
+                                          borderBottom: '2.5px solid #e3c78d'
+                                        }}
+                                      />
+                                    )}
+                                    {topWater && rightWater && topRightNeighbor !== null && topRightNeighbor !== 'water' && (
+                                      <div
+                                        className="absolute top-0 right-0 w-2.5 h-2.5"
+                                        style={{
+                                          background: '#488c31',
+                                          borderBottomLeftRadius: '10px',
+                                          borderLeft: '2.5px solid #e3c78d',
+                                          borderBottom: '2.5px solid #e3c78d'
+                                        }}
+                                      />
+                                    )}
+                                    {bottomWater && leftWater && bottomLeftNeighbor !== null && bottomLeftNeighbor !== 'water' && (
+                                      <div
+                                        className="absolute bottom-0 left-0 w-2.5 h-2.5"
+                                        style={{
+                                          background: '#488c31',
+                                          borderTopRightRadius: '10px',
+                                          borderRight: '2.5px solid #e3c78d',
+                                          borderTop: '2.5px solid #e3c78d'
+                                        }}
+                                      />
+                                    )}
+                                    {bottomWater && rightWater && bottomRightNeighbor !== null && bottomRightNeighbor !== 'water' && (
+                                      <div
+                                        className="absolute bottom-0 right-0 w-2.5 h-2.5"
+                                        style={{
+                                          background: '#488c31',
+                                          borderTopLeftRadius: '10px',
+                                          borderLeft: '2.5px solid #e3c78d',
+                                          borderTop: '2.5px solid #e3c78d'
+                                        }}
+                                      />
+                                    )}
+
+                                    <svg viewBox="0 0 100 100" className="w-full h-full">
+                                      <path
+                                        d="M28 50 Q48 44 68 50"
+                                        stroke="#bae6fd"
+                                        strokeWidth="2.4"
+                                        strokeLinecap="round"
+                                        fill="none"
+                                        className="animate-water-shimmer"
+                                        style={{ animationDelay: `${(plot.id % 4) * 0.55}s` }}
+                                      />
+                                      {waterLandTop && plot.id % 2 === 0 && (
+                                        <g className="animate-reed-sway">
+                                          <path d="M22 14 Q20 6 18 2" stroke="#365314" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+                                          <path d="M27 15 Q28 7 31 3" stroke="#4d7c0f" strokeWidth="2" strokeLinecap="round" fill="none" />
+                                        </g>
+                                      )}
+                                      {waterLandBottom && plot.id % 3 === 1 && (
+                                        <>
+                                          <ellipse cx="70" cy="90" rx="5" ry="3" fill="#9ca3af" />
+                                          <ellipse cx="79" cy="92" rx="3.5" ry="2.2" fill="#d6d3d1" />
+                                        </>
+                                      )}
+                                    </svg>
+                                  </div>
+                                )}
+                              </>
+                            )}
+
+                            {/* ROAD (seamless auto-tiled gravel connectors) */}
+                            {terrain === 'road' && (
+                              <div
+                                className="absolute inset-0"
+                                style={{
+                                  background: 'linear-gradient(145deg, #c2b6a6 0%, #a59888 55%, #b2a696 100%)',
+                                  borderTop: !roadTop ? '1.5px solid rgba(107, 94, 78, 0.45)' : undefined,
+                                  borderBottom: !roadBottom ? '1.5px solid rgba(107, 94, 78, 0.45)' : undefined,
+                                  borderLeft: !roadLeft ? '1.5px solid rgba(107, 94, 78, 0.45)' : undefined,
+                                  borderRight: !roadRight ? '1.5px solid rgba(107, 94, 78, 0.45)' : undefined
+                                }}
+                              >
+                                <div className="w-full h-full flex items-center justify-center opacity-40 text-[9px] text-stone-700">
+                                  · · ·
+                                </div>
+                              </div>
+                            )}
+
+                            {/* FOREST */}
+                            {terrain === 'forest' && (
+                              <div
+                                className="absolute inset-0 flex items-center justify-center"
+                                style={{
+                                  background: 'linear-gradient(145deg, #1b4332 0%, #143326 60%, #24523b 100%)'
+                                }}
+                              >
+                                <span className="text-sm sm:text-lg drop-shadow">🌲</span>
+                              </div>
+                            )}
+
+                            {/* BEACH (auto-tiled shoreline foam when bordering water) */}
+                            {terrain === 'beach' && (
+                              <div
+                                className="absolute inset-0"
+                                style={{
+                                  background: 'linear-gradient(145deg, #f3d999 0%, #e9c46a 60%, #dfc075 100%)',
+                                  borderTop: topWater ? '3px solid rgba(186, 230, 253, 0.7)' : undefined,
+                                  borderBottom: bottomWater ? '3px solid rgba(186, 230, 253, 0.7)' : undefined,
+                                  borderLeft: leftWater ? '3px solid rgba(186, 230, 253, 0.7)' : undefined,
+                                  borderRight: rightWater ? '3px solid rgba(186, 230, 253, 0.7)' : undefined
+                                }}
+                              />
+                            )}
+                          </div>
+                        )}
+
+                        {/* Wooden footbridge / spång connecting islands to mainland or dock */}
+                        {autoTileMeta && (
+                          <BridgePlanksOverlay
+                            shoreBridgeDir={autoTileMeta.shoreBridgeDir}
+                            waterBridgeSegments={autoTileMeta.waterBridgeSegments}
+                            waterPierFromDir={autoTileMeta.waterPierFromDir}
+                          />
+                        )}
+
+                        {isTerrainEditMode && !isMowZone && (
+                          <span className="absolute top-0.5 left-0.5 z-10 text-[7px] sm:text-[8px] font-mono leading-none text-white/90 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)] pointer-events-none">
+                            {coordLabel}
+                          </span>
+                        )}
+
+                        {animatingPlotId === plot.id && (
+                          <div className="absolute inset-0 bg-black/35 backdrop-blur-xs flex items-center justify-center z-30 animate-pop">
+                            <span className="text-lg sm:text-2xl animate-hammer">🔨</span>
+                          </div>
+                        )}
+
+                        {isMowingAnimation && activeMowPlotId === plot.id && (
+                          <div className="absolute inset-0 bg-emerald-400/90 flex items-center justify-center z-40 border border-white animate-bounce rounded-sm">
+                            <span className="text-sm sm:text-lg">🚜</span>
+                          </div>
+                        )}
+
+                        {!isTerrainEditMode && !isMowZone && isBlockedTerrain && (
+                          <>
+                            {!hasBgImage && !isTerrainModified && (
+                              <span className="text-xs sm:text-base opacity-70 group-hover:opacity-0 transition-opacity pointer-events-none z-10">
+                                {terrainMeta.emoji}
+                              </span>
+                            )}
+                            <span className="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none flex flex-col items-center justify-center z-20 px-0.5">
+                              <span className="text-[10px] sm:text-xs leading-none">🚫</span>
+                              <span className="bg-red-700/95 text-white text-[7px] sm:text-[8px] font-bold px-1 py-0.5 rounded shadow leading-tight text-center whitespace-nowrap">
+                                Går ej att bygga här
+                              </span>
+                            </span>
+                          </>
+                        )}
+
+                        {!isTerrainEditMode && !isMowZone && !isBlockedTerrain && !hasBgImage && !builtEmoji && (
+                          <span className="text-xs sm:text-base opacity-80 pointer-events-none">
+                            {plot.type === 'overgrown' && terrain === 'grass'
+                              ? '🌿'
+                              : terrain === 'water'
+                              ? '🌊'
+                              : terrain === 'beach'
+                              ? '🏖️'
+                              : '🟩'}
+                          </span>
+                        )}
+
+                        {!isTerrainEditMode && !isMowZone && hasBgImage && terrain === 'grass' && plot.type === 'overgrown' && (
+                          <span
+                            className="text-[10px] sm:text-xs opacity-75 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] pointer-events-none"
+                            title="Igenvuxen gräsyta – klicka för att röja"
+                          >
+                            🌿
+                          </span>
+                        )}
+
+                        {!isTerrainEditMode && builtEmoji && (
+                          <div className={`relative z-10 px-1 py-0.5 rounded-md border shadow-sm flex items-center justify-center text-xs sm:text-sm leading-none ${builtBadgeBg}`}>
+                            <span>{builtEmoji}</span>
+                          </div>
+                        )}
+
+                        {!isTerrainEditMode && !isBlockedTerrain && terrain === 'grass' && plot.type !== 'overgrown' && plot.grassLevel > 25 && (
+                          <div
+                            className="absolute bottom-0.5 left-1 right-1 z-10 h-1 rounded-full overflow-hidden bg-black/30 pointer-events-none"
+                            title={`Gräsnivå: ${plot.grassLevel}%`}
+                          >
+                            <div
+                              className={`h-full ${plot.grassLevel > 60 ? 'bg-amber-400' : 'bg-emerald-400'}`}
+                              style={{ width: `${plot.grassLevel}%` }}
+                            />
+                          </div>
+                        )}
+
+                        {!isTerrainEditMode && occupant && (
+                          <span
+                            className="absolute -top-0.5 -right-0.5 z-20 bg-amber-500 text-white text-[8px] px-1 rounded-full font-bold shadow leading-tight"
+                            title={`Gäst: ${occupant.name}`}
+                          >
+                            {occupant.type === 'tent' ? '⛺' : occupant.type === 'rv' ? '🚐' : '👨‍👩'}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  });
+                  })()}
+                </div>
+
+                {/* Fixed "Klipp gräs" button docked inside the bottom-right corner of the game map (cells behind are locked) */}
+                <div
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onMouseEnter={(e) => {
+                    e.stopPropagation();
+                    setHoveredTerrainPlotId(null);
+                  }}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    width: `${(MOW_BUTTON_ZONE_COLS / activeGrid.cols) * 100}%`,
+                    height: `${(MOW_BUTTON_ZONE_ROWS / activeGrid.rows) * 100}%`
+                  }}
+                  className="absolute bottom-0 right-0 z-30 min-w-[132px] min-h-[34px] p-1 sm:p-1.5 flex items-end justify-end"
+                >
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleMowGrass();
+                    }}
+                    disabled={isMowingAnimation}
+                    className="w-full h-full bg-[#3a5a40]/95 hover:bg-[#1b4332] active:scale-[0.98] disabled:opacity-70 text-white font-bold px-2 sm:px-3 py-1 rounded-lg sm:rounded-xl shadow-lg border-2 border-[#d8f3dc]/85 backdrop-blur-xs flex items-center justify-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs md:text-sm leading-none transition-all cursor-pointer whitespace-nowrap"
+                    title={`${t.mowGrassButton} (${Math.round(50 * costFactor)} ${t.moneyLabel})`}
+                  >
+                    <Scissors className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                    <span>🚜 {t.mowGrassButton} ({Math.round(50 * costFactor)} {t.moneyLabel})</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Floating Contextual Speech-Bubble Popover directly beside the clicked cell */}
+            {selectedPlot && !isTerrainEditMode && popoverRect && (() => {
+              const selectedTerrain: TerrainType = activeTerrain[selectedPlot.id] ?? 'grass';
+              const terrainInfo = TERRAIN_META[selectedTerrain];
+              const isBuilt = selectedPlot.type !== 'overgrown' && selectedPlot.type !== 'cleared';
+              const canBuildOnMap =
+                selectedTerrain === 'water' ||
+                selectedTerrain === 'beach' ||
+                (selectedTerrain === 'grass' && selectedPlot.type === 'cleared');
+              const occupant = guests.find(g => g.plotId === selectedPlot.id);
+              const upgradeInfo = isBuilt ? getUpgradeOption(selectedPlot.type, selectedTerrain) : null;
+              const clearCost = Math.round((currentCampsite.id === 3 ? 500 : currentCampsite.clearCost) * costFactor);
+
+              const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+              const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+              const popW = Math.min(312, vw - 16);
+              const cellCenterX = popoverRect.left + popoverRect.width / 2;
+              const bubbleLeft = Math.max(8, Math.min(vw - popW - 8, cellCenterX - popW / 2));
+              const arrowOffsetX = Math.max(18, Math.min(popW - 18, cellCenterX - bubbleLeft));
+
+              const spaceAbove = popoverRect.top - 12;
+              const spaceBelow = vh - popoverRect.bottom - 12;
+              const openAbove = spaceAbove >= 230 || spaceAbove > spaceBelow;
+
+              const bubbleStyle: React.CSSProperties = openAbove
+                ? {
+                    left: `${bubbleLeft}px`,
+                    width: `${popW}px`,
+                    bottom: `${Math.max(10, vh - popoverRect.top + 10)}px`,
+                    maxHeight: `${Math.max(160, spaceAbove)}px`
+                  }
+                : {
+                    left: `${bubbleLeft}px`,
+                    width: `${popW}px`,
+                    top: `${Math.min(vh - 180, popoverRect.bottom + 10)}px`,
+                    maxHeight: `${Math.max(160, spaceBelow)}px`
+                  };
+
+              const bInfo = (type: PlotType) => BUILDING_TRANSLATIONS[type]?.[language] || BUILDING_TRANSLATIONS[type].sv;
+              const builtStatusLabels: Record<PlotType, { title: string; emoji: string; isRental: boolean; incomeDesc: string }> = {
+                overgrown: { title: bInfo('overgrown').name, emoji: '🌿', isRental: false, incomeDesc: '' },
+                cleared: { title: bInfo('cleared').name, emoji: '🟩', isRental: false, incomeDesc: '' },
+                tent: { title: bInfo('tent').name, emoji: '⛺', isRental: true, incomeDesc: bInfo('tent').incomeDesc },
+                rv: { title: bInfo('rv').name, emoji: '🔌', isRental: true, incomeDesc: bInfo('rv').incomeDesc },
+                vip: { title: bInfo('vip').name, emoji: '✨', isRental: true, incomeDesc: bInfo('vip').incomeDesc },
+                service: { title: bInfo('service').name, emoji: '🚿', isRental: false, incomeDesc: bInfo('service').incomeDesc },
+                kiosk: { title: bInfo('kiosk').name, emoji: '🍦', isRental: false, incomeDesc: bInfo('kiosk').incomeDesc },
+                sauna: { title: bInfo('sauna').name, emoji: '🔥', isRental: false, incomeDesc: bInfo('sauna').incomeDesc },
+                golf: { title: bInfo('golf').name, emoji: '⛳', isRental: false, incomeDesc: bInfo('golf').incomeDesc },
+                restaurant: { title: bInfo('restaurant').name, emoji: '🍽️', isRental: false, incomeDesc: bInfo('restaurant').incomeDesc },
+                shellfish: { title: bInfo('shellfish').name, emoji: '🦞', isRental: false, incomeDesc: bInfo('shellfish').incomeDesc },
+                spa: { title: bInfo('spa').name, emoji: '♨️', isRental: false, incomeDesc: bInfo('spa').incomeDesc },
+                pier: { title: bInfo('pier').name, emoji: '🪵', isRental: false, incomeDesc: bInfo('pier').incomeDesc },
+                canoe: { title: bInfo('canoe').name, emoji: '🛶', isRental: false, incomeDesc: bInfo('canoe').incomeDesc },
+                beachvolley: { title: bInfo('beachvolley').name, emoji: '🏐', isRental: false, incomeDesc: bInfo('beachvolley').incomeDesc }
+              };
+
+              const currentInfo = builtStatusLabels[selectedPlot.type];
+
+              return (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setSelectedPlotId(null)}
+                    aria-hidden="true"
+                  />
+                  <div
+                    role="dialog"
+                    aria-label={`${t.plotNumber} #${selectedPlot.id + 1}`}
+                    onClick={(e) => e.stopPropagation()}
+                    style={bubbleStyle}
+                    className="fixed z-50 bg-white rounded-2xl shadow-2xl border-2 border-[#1b4332]/30 p-3 flex flex-col gap-2 animate-fade-in"
+                  >
+                    {/* Pointing Arrow */}
+                    <span
+                      style={{ left: `${arrowOffsetX}px`, transform: 'translateX(-50%) rotate(45deg)' }}
+                      className={`absolute w-3.5 h-3.5 bg-white pointer-events-none ${
+                        openAbove
+                          ? '-bottom-[8px] border-r-2 border-b-2 border-[#1b4332]/30'
+                          : '-top-[8px] border-l-2 border-t-2 border-[#1b4332]/30'
+                      }`}
+                    />
+
+                    {/* Bubble Header */}
+                    <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-1.5 shrink-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-sm">{terrainInfo.emoji}</span>
+                        <span className="font-extrabold text-xs text-[#1b4332] truncate">
+                          {t.plotNumber} #{selectedPlot.id + 1} · {getTerrainLabel(selectedTerrain)}
+                        </span>
+                        <span className="text-[10px] font-mono text-stone-400">
+                          R{Math.floor(selectedPlot.id / activeGrid.cols) + 1}:K{(selectedPlot.id % activeGrid.cols) + 1}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlotId(null)}
+                        className="w-6 h-6 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 flex items-center justify-center text-xs font-bold cursor-pointer shrink-0"
+                        aria-label={t.closeBtn}
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {/* Bubble Content Body (scrollable if tall on small viewports) */}
+                    <div className="overflow-y-auto pr-0.5 flex flex-col gap-2">
+                      {insufficientFundsWarning && (
+                        <div className="bg-red-50 border border-red-300 text-red-800 rounded-xl px-2.5 py-1.5 text-[11px] font-bold">
+                          {insufficientFundsWarning}
+                        </div>
+                      )}
+                      {/* Blocked Road / Forest */}
+                      {(selectedTerrain === 'road' || selectedTerrain === 'forest') && (
+                        <div className="bg-red-50 border border-red-200 rounded-xl p-2.5 text-xs text-red-800 font-medium">
+                          🚫 {t.cannotBuildHere}
+                        </div>
+                      )}
+
+                      {/* Step 1: Overgrown Grass -> Clear first, then immediately stay open for Step 2 */}
+                      {selectedPlot.type === 'overgrown' && selectedTerrain === 'grass' && (
+                        <div className="flex flex-col gap-2">
+                          <div className="bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-2 text-xs text-amber-900">
+                            🌿 {t.overgrownTitle}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleClearPlot(selectedPlot.id)}
+                            className="w-full bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-bold py-2.5 px-3 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                          >
+                            <span>{t.clearPlotBtn} ({clearCost.toLocaleString()} {t.moneyLabel})</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Step 2: Cleared / Buildable -> Compact list of buildings with per-site caps */}
+                      {!isBuilt && canBuildOnMap && (() => {
+                        const renderBuildButton = (cfg: {
+                          type: PlotType;
+                          emoji: string;
+                          label: string;
+                          desc: string;
+                          baseCost: number;
+                          activeStyle: string;
+                          isPlus?: boolean;
+                        }) => {
+                          const limit = getBuildingLimit(cfg.type);
+                          const count = getBuiltCount(cfg.type);
+                          const isMaxed = limit !== null && count >= limit;
+                          const isLockedPlus = Boolean(cfg.isPlus && !isPlusUnlocked);
+                          const price = Math.round(cfg.baseCost * costFactor);
+                          const countLabel =
+                            limit !== null
+                              ? `(${count}/${limit} ${limit === 1 ? 'byggd' : 'byggda'})`
+                              : `(Obegränsat · ${count} st)`;
+
+                          return (
+                            <button
+                              key={cfg.type}
+                              type="button"
+                              disabled={isMaxed}
+                              onClick={() => handleBuild(selectedPlot.id, cfg.type, cfg.baseCost)}
+                              className={`w-full border font-semibold py-1.5 px-2.5 rounded-xl flex items-center justify-between gap-2 text-xs transition-colors ${
+                                isMaxed
+                                  ? 'bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed opacity-85'
+                                  : isLockedPlus
+                                  ? 'bg-stone-100 text-stone-500 border-stone-300 cursor-pointer'
+                                  : `${cfg.activeStyle} cursor-pointer`
+                              }`}
+                            >
+                              <span className="flex items-center gap-1.5 text-left min-w-0">
+                                <span className={isMaxed ? 'grayscale opacity-70' : ''}>{cfg.emoji}</span>
+                                <span className="min-w-0">
+                                  <span className="font-bold flex items-center gap-1 leading-tight flex-wrap">
+                                    <span>{cfg.label}</span>
+                                    {isLockedPlus && !isMaxed && <Lock className="w-3 h-3 shrink-0" />}
+                                    <span className={`text-[10px] font-semibold ${isMaxed ? 'text-stone-400' : 'text-stone-500'}`}>
+                                      {countLabel}
+                                    </span>
+                                  </span>
+                                  <span className={`text-[10px] block ${isMaxed ? 'text-stone-400' : 'text-stone-600'}`}>
+                                    {cfg.desc}
+                                  </span>
+                                </span>
+                              </span>
+                              {isMaxed ? (
+                                <span className="font-bold bg-stone-200 text-stone-600 px-2 py-0.5 rounded-lg text-[10px] shrink-0 whitespace-nowrap">
+                                  Max antal byggt ({count}/{limit})
+                                </span>
+                              ) : (
+                                <span className="font-mono font-bold bg-white px-2 py-0.5 rounded-lg text-[11px] shrink-0">
+                                  {price} kr
+                                </span>
+                              )}
+                            </button>
+                          );
+                        };
+
+                        return (
+                          <div className="flex flex-col gap-1.5">
+                            <div className="text-[11px] font-semibold text-stone-500">
+                              {t.buildTitle}
+                            </div>
+
+                            {selectedTerrain === 'grass' && (
+                              <>
+                                {renderBuildButton({
+                                  type: 'tent',
+                                  emoji: '⛺',
+                                  label: bInfo('tent').name,
+                                  desc: bInfo('tent').desc,
+                                  baseCost: 400,
+                                  activeStyle: 'bg-[#d8f3dc] hover:bg-[#b7e4c7] text-[#1b4332] border-[#588157]'
+                                })}
+                                {renderBuildButton({
+                                  type: 'rv',
+                                  emoji: '🔌',
+                                  label: bInfo('rv').name,
+                                  desc: bInfo('rv').desc,
+                                  baseCost: 900,
+                                  activeStyle: 'bg-blue-50 hover:bg-blue-100 text-blue-900 border-blue-300'
+                                })}
+                                {renderBuildButton({
+                                  type: 'vip',
+                                  emoji: '✨',
+                                  label: bInfo('vip').name,
+                                  desc: bInfo('vip').desc,
+                                  baseCost: 3000,
+                                  activeStyle: 'bg-cyan-50 hover:bg-cyan-100 text-cyan-900 border-yellow-400',
+                                  isPlus: true
+                                })}
+                                {renderBuildButton({
+                                  type: 'service',
+                                  emoji: '🚿',
+                                  label: bInfo('service').name,
+                                  desc: bInfo('service').desc,
+                                  baseCost: 1500,
+                                  activeStyle: 'bg-purple-50 hover:bg-purple-100 text-purple-900 border-purple-300'
+                                })}
+                              </>
+                            )}
+
+                            {(selectedTerrain === 'grass' || selectedTerrain === 'beach') &&
+                              renderBuildButton({
+                                type: 'kiosk',
+                                emoji: '🍦',
+                                label: bInfo('kiosk').name,
+                                desc: bInfo('kiosk').desc,
+                                baseCost: 1200,
+                                activeStyle: 'bg-pink-50 hover:bg-pink-100 text-pink-900 border-pink-300'
+                              })}
+
+                            {selectedTerrain === 'beach' &&
+                              renderBuildButton({
+                                type: 'beachvolley',
+                                emoji: '🏐',
+                                label: bInfo('beachvolley').name,
+                                desc: bInfo('beachvolley').desc,
+                                baseCost: 1800,
+                                activeStyle: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                              })}
+
+                            {selectedTerrain === 'water' && (
+                              <>
+                                {renderBuildButton({
+                                  type: 'pier',
+                                  emoji: '🪵',
+                                  label: bInfo('pier').name,
+                                  desc: bInfo('pier').desc,
+                                  baseCost: 800,
+                                  activeStyle: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                                })}
+                                {renderBuildButton({
+                                  type: 'canoe',
+                                  emoji: '🛶',
+                                  label: bInfo('canoe').name,
+                                  desc: bInfo('canoe').desc,
+                                  baseCost: 1400,
+                                  activeStyle: 'bg-sky-50 hover:bg-sky-100 text-sky-900 border-sky-300'
+                                })}
+                              </>
+                            )}
+
+                            {(selectedTerrain === 'water' || (!activeHasWater && selectedTerrain === 'grass')) &&
+                              renderBuildButton({
+                                type: 'sauna',
+                                emoji: '🔥',
+                                label: bInfo('sauna').name,
+                                desc: bInfo('sauna').desc,
+                                baseCost: 3500,
+                                activeStyle: 'bg-orange-50 hover:bg-orange-100 text-orange-900 border-orange-300'
+                              })}
+
+                            {(selectedTerrain === 'grass' || selectedTerrain === 'beach') &&
+                              renderBuildButton({
+                                type: 'golf',
+                                emoji: '⛳',
+                                label: bInfo('golf').name,
+                                desc: bInfo('golf').desc,
+                                baseCost: 5000,
+                                activeStyle: 'bg-green-50 hover:bg-green-100 text-green-900 border-green-300'
+                              })}
+
+                            {selectedTerrain === 'grass' && (
+                              <>
+                                {renderBuildButton({
+                                  type: 'restaurant',
+                                  emoji: '🍽️',
+                                  label: bInfo('restaurant').name,
+                                  desc: bInfo('restaurant').desc,
+                                  baseCost: 8500,
+                                  activeStyle: 'bg-red-50 hover:bg-red-100 text-red-900 border-red-300'
+                                })}
+                                {renderBuildButton({
+                                  type: 'shellfish',
+                                  emoji: '🦞',
+                                  label: bInfo('shellfish').name,
+                                  desc: bInfo('shellfish').desc,
+                                  baseCost: 9500,
+                                  activeStyle: 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-yellow-400',
+                                  isPlus: true
+                                })}
+                                {renderBuildButton({
+                                  type: 'spa',
+                                  emoji: '♨️',
+                                  label: bInfo('spa').name,
+                                  desc: bInfo('spa').desc,
+                                  baseCost: 12000,
+                                  activeStyle: 'bg-teal-50 hover:bg-teal-100 text-teal-950 border-yellow-400',
+                                  isPlus: true
+                                })}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {/* Step 3: Already Built -> Status, Upgrade & Demolish */}
+                      {isBuilt && (() => {
+                        const upgradeLimit = upgradeInfo ? getBuildingLimit(upgradeInfo.targetType) : null;
+                        const upgradeCount = upgradeInfo ? getBuiltCount(upgradeInfo.targetType) : 0;
+                        const isUpgradeMaxed = upgradeLimit !== null && upgradeCount >= upgradeLimit;
+
+                        return (
+                          <div className="flex flex-col gap-2">
+                            <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-xs flex flex-col gap-1">
+                              <div className="flex items-center justify-between font-bold text-[#1b4332]">
+                                <span>{currentInfo.emoji} {currentInfo.title}</span>
+                                <span className="text-[11px] font-semibold text-emerald-700">{currentInfo.incomeDesc}</span>
+                              </div>
+
+                              {currentInfo.isRental && (
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="text-stone-500">Status:</span>
+                                  {occupant ? (
+                                    <span className="font-bold text-amber-700">
+                                      Uthyrd · {occupant.name} ({occupant.nightsLeft} nätter)
+                                    </span>
+                                  ) : (
+                                    <span className="font-semibold text-emerald-700">Ledig</span>
+                                  )}
+                                </div>
+                              )}
+
+                              {selectedTerrain === 'grass' && (
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="text-stone-500">Skick (gräs):</span>
+                                  <span className={`font-semibold ${selectedPlot.grassLevel > 60 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                                    {selectedPlot.grassLevel > 60
+                                      ? `Behöver klippas (${selectedPlot.grassLevel}%)`
+                                      : `Fint (${100 - selectedPlot.grassLevel}%)`}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              {upgradeInfo && (
+                                <button
+                                  type="button"
+                                  disabled={isUpgradeMaxed}
+                                  onClick={() => handleUpgradePlot(selectedPlot.id)}
+                                  className={`flex-1 font-bold py-2 px-2.5 rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1 ${
+                                    isUpgradeMaxed
+                                      ? 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'
+                                      : 'bg-[#2d6a4f] hover:bg-[#1b4332] text-white shadow-xs cursor-pointer'
+                                  }`}
+                                >
+                                  {isUpgradeMaxed ? (
+                                    <span>Max ({upgradeCount}/{upgradeLimit})</span>
+                                  ) : (
+                                    <span>⬆️ {t.upgradeTitle} ({Math.round(upgradeInfo.baseCost * costFactor)} {t.moneyLabel})</span>
+                                  )}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDemolish(selectedPlot.id)}
+                                className={`${upgradeInfo ? 'px-3' : 'w-full'} bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold py-2 rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1 cursor-pointer`}
+                              >
+                                <span>🗑 {t.demolishBtn}</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
+
+        {activeTab === 'map' && (
+          <div className="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 flex flex-col gap-6">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#d8f3dc] text-[#1b4332] flex items-center justify-center text-xl">
+                  🗺️
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-[#1b4332]">Sverigekarta: Alla {CAMPSITES.length} Campingbanor (Säsong {season})</h2>
+                  <p className="text-xs text-stone-500">Köp loss och flytta till större anläggningar när du uppfyller kraven</p>
+                </div>
+              </div>
+              {!isPlusUnlocked && (
+                <button
+                  onClick={() => setShowPlusModal(true)}
+                  className="bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-1.5"
+                >
+                  <Crown className="w-4 h-4 fill-stone-950" />
+                  <span>Lås upp Nivå 4 & 5 (Plus)</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {CAMPSITES.map(campsite => {
+                const isCurrent = campsite.id === currentCampsiteId;
+                const isCompleted = campsite.id < currentCampsiteId;
+                const isNextInSequence = campsite.id === currentCampsiteId + 1;
+                const isLockedBySequence = campsite.id > currentCampsiteId + 1;
+                const prevCampsite = CAMPSITES.find(c => c.id === campsite.id - 1);
+                const reqMoney = Math.round(campsite.unlockMoney * unlockRequirementMultiplier);
+                const meetsGoal = money >= reqMoney && rating >= campsite.unlockRating;
+                const needsPlus = campsite.isPlus && !isPlusUnlocked;
+                const canAdvanceHere = isNextInSequence && meetsGoal && !needsPlus;
+                const isLockedCard = !isCurrent && !isCompleted && !canAdvanceHere;
+
+                return (
+                  <div
+                    key={campsite.id}
+                    className={`p-5 rounded-2xl border-2 flex flex-col justify-between gap-4 transition-all ${
+                      isCurrent
+                        ? 'bg-[#d8f3dc]/40 border-[#588157] shadow-sm'
+                        : isCompleted
+                          ? 'bg-emerald-50/40 border-emerald-200'
+                          : canAdvanceHere
+                            ? 'bg-amber-50/40 border-emerald-400 shadow-sm'
+                            : 'bg-stone-100/75 border-stone-200 opacity-85'
+                    }`}
+                  >
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-2xl">{campsite.imageEmoji}</span>
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-bold text-base text-[#1b4332]">
+                                Bana {campsite.id}: {campsite.name}
+                              </h3>
+                              {campsite.isPlus && (
+                                <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                                  <Crown className="w-3 h-3 text-amber-600" /> PLUS
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs text-stone-500 font-medium">📍 {campsite.location} ({campsite.cols}×{campsite.rows} rutor)</span>
+                          </div>
+                        </div>
+                        {isCurrent && (
+                          <span className="bg-[#1b4332] text-white text-xs font-bold px-3 py-1 rounded-full shrink-0">
+                            {t.activeCampsiteBadge}
+                          </span>
+                        )}
+                        {isCompleted && (
+                          <span className="bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold px-3 py-1 rounded-full shrink-0">
+                            {t.completedCampsiteBadge}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-stone-600 mt-1">
+                        {CAMPSITE_TRANSLATIONS[campsite.id]?.[language]?.description || campsite.description}
+                      </p>
+
+                      {isLockedCard && (
+                        <div className="mt-1 flex flex-col gap-1 bg-stone-200/70 border border-stone-300 rounded-xl p-2.5 text-xs">
+                          <span className="font-bold text-stone-700">
+                            {t.lockedSiteNotice.replace('{prev}', prevCampsite ? prevCampsite.name : `#${campsite.id - 1}`)}
+                          </span>
+                          {needsPlus && (
+                            <span className="font-bold text-amber-800 flex items-center gap-1">
+                              {t.requiresPlusNotice}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <a
+                        href={campsite.mapUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-[#2d6a4f] hover:text-[#1b4332] bg-[#d8f3dc]/60 hover:bg-[#d8f3dc] px-3 py-1.5 rounded-xl transition-colors self-start shadow-xs"
+                      >
+                        <span>{t.viewRealCampsiteLink}</span>
+                      </a>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-stone-200 text-xs">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-stone-500">{t.unlockRequirements}</span>
+                        <span className="font-bold text-[#1b4332]">
+                          {campsite.unlockMoney === 0 ? t.startCampsiteBadge : `${reqMoney.toLocaleString()} ${t.moneyLabel} & ${campsite.unlockRating} ⭐`}
+                        </span>
+                      </div>
+
+                      {!isCurrent && !isCompleted && (
+                        canAdvanceHere ? (
+                          <button
+                            onClick={() => handleSwitchCampsite(campsite.id)}
+                            className="bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-bold py-2 px-4 rounded-xl text-xs transition-colors shadow-xs cursor-pointer shrink-0"
+                          >
+                            🚀 {t.nextCampsite}
+                          </button>
+                        ) : isNextInSequence && needsPlus ? (
+                          <button
+                            onClick={() => setShowPlusModal(true)}
+                            className="bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold py-2 px-4 rounded-xl text-xs transition-colors shadow-xs cursor-pointer flex items-center gap-1 shrink-0"
+                          >
+                            <Crown className="w-3.5 h-3.5" />
+                            <span>{t.plusButton}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled
+                            title={isLockedBySequence && prevCampsite ? t.lockedSiteNotice.replace('{prev}', prevCampsite.name) : undefined}
+                            className="bg-stone-200 text-stone-500 font-semibold py-2 px-4 rounded-xl text-xs cursor-not-allowed shrink-0"
+                          >
+                            🔒
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'reception' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+            <div className="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 flex flex-col gap-4">
+              <h2 className="text-lg font-bold text-[#1b4332] border-b border-stone-100 pb-3 flex items-center gap-2">
+                <Users className="w-5 h-5 text-[#d4a373]" />
+                <span>Incheckade Gäster ({guests.length} st)</span>
+              </h2>
+
+              {guests.length > 0 ? (
+                <div className="flex flex-col gap-3 max-h-[400px] overflow-y-auto pr-1">
+                  {guests.map(g => (
+                    <div key={g.id} className="bg-stone-50 p-3.5 rounded-xl border border-stone-200 flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-[#d8f3dc] text-[#1b4332] flex items-center justify-center text-xl shadow-inner">
+                          {g.type === 'tent' ? '⛺' : g.type === 'rv' ? '🚐' : '👨‍👩‍👧‍👦'}
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-sm text-[#1b4332]">{g.name}</h4>
+                          <span className="text-xs text-stone-500 capitalize">
+                            {g.type === 'tent' && 'Tältare'}
+                            {g.type === 'rv' && 'Husbilsgäst'}
+                            {g.type === 'family' && 'Barnfamilj'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs font-semibold bg-white px-2.5 py-1 rounded-lg border border-stone-200">
+                        <Clock className="w-3.5 h-3.5 text-amber-600" />
+                        <span>{g.nightsLeft} {g.nightsLeft === 1 ? 'natt kvar' : 'nätter kvar'}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-12 text-center text-stone-400 gap-2">
+                  <Users className="w-10 h-10 stroke-1" />
+                  <p className="text-sm">Inga gäster incheckade. Bygg platser och tryck på "Nästa dag"!</p>
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 flex flex-col gap-4">
+              <h2 className="text-lg font-bold text-[#1b4332] border-b border-stone-100 pb-3 flex items-center gap-2">
+                <BarChart2 className="w-5 h-5 text-[#d4a373]" />
+                <span>Receptionens Händelselogg</span>
+              </h2>
+
+              <div className="flex flex-col gap-2.5 max-h-[400px] overflow-y-auto pr-1 font-mono text-xs">
+                {eventLog.map(log => (
+                  <div 
+                    key={log.id} 
+                    className={`p-3 rounded-xl border flex items-start gap-2.5 ${
+                      log.type === 'success' ? 'bg-emerald-50/50 border-emerald-200 text-emerald-900' :
+                      log.type === 'warning' ? 'bg-amber-50/50 border-amber-200 text-amber-900' :
+                      'bg-stone-50 border-stone-200 text-stone-700'
+                    }`}
+                  >
+                    <span className="text-stone-400 shrink-0 font-bold">[{log.time}]</span>
+                    <span className="flex-1">{log.text}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'marketing' && (
+          <div className="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 flex flex-col gap-6">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#d8f3dc] text-[#1b4332] flex items-center justify-center text-xl">
+                  📣
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-[#1b4332]">Marknadsföringsbyrån</h2>
+                  <p className="text-xs text-stone-500">Köp tidningsannonser och skyltar för att locka fler turister</p>
+                </div>
+              </div>
+            </div>
+
+            {campaigns.length > 0 && (
+              <div className="bg-[#faedcd]/60 rounded-xl p-4 border border-[#d4a373]/40 flex flex-col gap-3">
+                <h3 className="font-bold text-sm text-[#1b4332] flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#bc6c25]" /> Aktiva kampanjer just nu:
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {campaigns.map(c => (
+                    <div key={c.id} className="bg-white p-3 rounded-xl border border-stone-200 flex items-center justify-between text-xs">
+                      <div>
+                        <div className="font-bold text-[#1b4332]">{c.title}</div>
+                        <div className="text-stone-500">Ger +{c.bonusGuests} gäster per dag</div>
+                      </div>
+                      <div className="bg-[#d8f3dc] text-[#1b4332] font-semibold px-2.5 py-1 rounded-lg">
+                        {c.daysRemaining} {c.daysRemaining === 1 ? 'dag kvar' : 'dagar kvar'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-stone-50 p-5 rounded-xl border border-stone-200 flex flex-col justify-between gap-4">
+                <div className="flex flex-col gap-2">
+                  <div className="flex justify-between items-start">
+                    <h4 className="font-bold text-base text-[#1b4332]">Träskylt vid riksvägen</h4>
+                    <span className="font-mono font-bold bg-white px-2.5 py-1 rounded-lg text-sm border">{Math.round(300 * costFactor)} kr</span>
+                  </div>
+                  <p className="text-xs text-stone-600">Skylt vid stora vägen. Varar i 3 dagar.</p>
+                  <div className="text-xs font-semibold text-emerald-700 mt-1">✨ Effekt: +2 spontangäster per dag</div>
+                </div>
+                <button
+                  onClick={() => buyCampaign('sign')}
+                  className="w-full bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-semibold py-2.5 rounded-xl text-sm transition-colors"
+                >
+                  Köp skylt ({Math.round(300 * costFactor)} kr)
+                </button>
+              </div>
+
+              <div className="bg-stone-50 p-5 rounded-xl border border-stone-200 flex flex-col justify-between gap-4">
+                <div className="flex flex-col gap-2">
+                  <div className="flex justify-between items-start">
+                    <h4 className="font-bold text-base text-[#1b4332]">Annons i Lokalbladet</h4>
+                    <span className="font-mono font-bold bg-white px-2.5 py-1 rounded-lg text-sm border">{Math.round(600 * costFactor)} kr</span>
+                  </div>
+                  <p className="text-xs text-stone-600">Notis i lokalbladet. Varar i 3 dagar.</p>
+                  <div className="text-xs font-semibold text-emerald-700 mt-1">✨ Effekt: +3 gäster/dag</div>
+                </div>
+                <button
+                  onClick={() => buyCampaign('local')}
+                  className="w-full bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-semibold py-2.5 rounded-xl text-sm transition-colors"
+                >
+                  Köp tidningsannons ({Math.round(600 * costFactor)} kr)
+                </button>
+              </div>
+
+              <div className="bg-stone-50 p-5 rounded-xl border border-stone-200 flex flex-col justify-between gap-4">
+                <div className="flex flex-col gap-2">
+                  <div className="flex justify-between items-start">
+                    <h4 className="font-bold text-base text-[#1b4332]">Helsidesannons i 'Husbil & Camping'</h4>
+                    <span className="font-mono font-bold bg-white px-2.5 py-1 rounded-lg text-sm border">{Math.round(1400 * costFactor)} kr</span>
+                  </div>
+                  <p className="text-xs text-stone-600">Kräver minst 2.5 ⭐. Varar i 3 dagar.</p>
+                  <div className="text-xs font-semibold text-emerald-700 mt-1">✨ Effekt: +5 husbilsgäster/dag</div>
+                </div>
+                <button
+                  onClick={() => buyCampaign('magazine')}
+                  className="w-full bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-semibold py-2.5 rounded-xl text-sm transition-colors"
+                >
+                  Köp helsidesannons ({Math.round(1400 * costFactor)} kr)
+                </button>
+              </div>
+
+              <div className="bg-stone-50 p-5 rounded-xl border border-stone-200 flex flex-col justify-between gap-4">
+                <div className="flex flex-col gap-2">
+                  <div className="flex justify-between items-start">
+                    <h4 className="font-bold text-base text-[#1b4332]">Appen 'Campsite Swe'</h4>
+                    <span className="font-mono font-bold bg-white px-2.5 py-1 rounded-lg text-sm border">{Math.round(2000 * costFactor)} kr</span>
+                  </div>
+                  <p className="text-xs text-stone-600">Topplacering i campingapp. Varar i 5 dagar.</p>
+                  <div className="text-xs font-semibold text-emerald-700 mt-1">✨ Effekt: Full beläggning</div>
+                </div>
+                <button
+                  onClick={() => buyCampaign('app')}
+                  className="w-full bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-semibold py-2.5 rounded-xl text-sm transition-colors"
+                >
+                  Starta app-samarbete ({Math.round(2000 * costFactor)} kr)
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'reviews' && (
+          <div className="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 flex flex-col gap-6">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#d8f3dc] text-[#1b4332] flex items-center justify-center text-xl">
+                  📖
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-[#1b4332]">Gästbok & Recensioner</h2>
+                  <p className="text-xs text-stone-500">Vad gästerna tyckte om sin vistelse</p>
+                </div>
+              </div>
+            </div>
+
+            {reviewsList.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[500px] overflow-y-auto pr-1">
+                {reviewsList.map(rev => (
+                  <div key={rev.id} className="bg-stone-50 p-4 rounded-xl border border-stone-200 flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-sm text-[#1b4332]">{rev.guestName}</span>
+                      <div className="flex items-center gap-1">
+                        {Array.from({ length: rev.rating }).map((_, i) => (
+                          <Star key={i} className="w-3.5 h-3.5 text-yellow-500 fill-yellow-500" />
+                        ))}
+                        <span className="text-xs font-bold text-stone-600 ml-1">({rev.rating}/5)</span>
+                      </div>
+                    </div>
+                    <p className="text-xs italic text-stone-700">"{rev.text}"</p>
+                    <span className="text-[10px] text-stone-400 self-end">Utcheckad Dag {rev.day}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-12 text-center text-stone-400 gap-2">
+                <BookOpen className="w-10 h-10 stroke-1" />
+                <p className="text-sm">Inga gäster har checkat ut ännu.</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'stats' && (
+          <div className="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 flex flex-col gap-6">
+            <h2 className="text-lg font-bold text-[#1b4332] border-b border-stone-100 pb-3 flex items-center gap-2">
+              <BarChart2 className="w-5 h-5 text-[#d4a373]" />
+              <span>Statistik & Företagsbokslut (Säsong {season})</span>
+            </h2>
+
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+              <div className="bg-stone-50 p-4 rounded-xl border border-stone-200 flex flex-col gap-1">
+                <span className="text-xs text-stone-500 font-medium">Totala intäkter</span>
+                <span className="text-xl font-bold text-[#1b4332] tabular-nums">{stats.totalEarned.toLocaleString()} kr</span>
+              </div>
+
+              <div className="bg-stone-50 p-4 rounded-xl border border-stone-200 flex flex-col gap-1">
+                <span className="text-xs text-stone-500 font-medium">Gäster välkomnade</span>
+                <span className="text-xl font-bold text-[#1b4332] tabular-nums">{stats.guestsHosted} st</span>
+              </div>
+
+              <div className="bg-stone-50 p-4 rounded-xl border border-stone-200 flex flex-col gap-1">
+                <span className="text-xs text-stone-500 font-medium">Tomter röjda</span>
+                <span className="text-xl font-bold text-[#1b4332] tabular-nums">{stats.plotsCleared} st</span>
+              </div>
+
+              <div className="bg-stone-50 p-4 rounded-xl border border-stone-200 flex flex-col gap-1">
+                <span className="text-xs text-stone-500 font-medium">Gräsklippningar</span>
+                <span className="text-xl font-bold text-[#1b4332] tabular-nums">{stats.timesMowed} st</span>
+              </div>
+
+              <div className="bg-stone-50 p-4 rounded-xl border border-stone-200 flex flex-col gap-1">
+                <span className="text-xs text-stone-500 font-medium">Problem lösta</span>
+                <span className="text-xl font-bold text-[#1b4332] tabular-nums">{stats.problemsSolved} st</span>
+              </div>
+            </div>
+
+            <div className="bg-[#faedcd]/40 p-5 rounded-xl border border-[#d4a373]/30 flex flex-col gap-3">
+              <h4 className="font-semibold text-sm text-[#1b4332] flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-[#bc6c25]" /> Stjärnstatus & Milstolpar
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className={`p-3 rounded-xl border flex items-center justify-between ${milestones.m2 ? 'bg-[#d8f3dc]/60 border-[#588157]' : 'bg-white opacity-60'}`}>
+                  <span>2.0 ⭐ Bygdens Hemliga Pärla (+500 kr bidrag)</span>
+                  <span>{milestones.m2 ? '✅ Klar' : '🔒 Låst'}</span>
+                </div>
+                <div className={`p-3 rounded-xl border flex items-center justify-between ${milestones.m3 ? 'bg-[#d8f3dc]/60 border-[#588157]' : 'bg-white opacity-60'}`}>
+                  <span>3.0 ⭐ Populär Sommarfavorit (+20% pris)</span>
+                  <span>{milestones.m3 ? '✅ Klar' : '🔒 Låst'}</span>
+                </div>
+                <div className={`p-3 rounded-xl border flex items-center justify-between ${milestones.m4 ? 'bg-[#d8f3dc]/60 border-[#588157]' : 'bg-white opacity-60'}`}>
+                  <span>4.0 ⭐ Sveriges Mysigaste Ställplats (+2 000 kr bonus)</span>
+                  <span>{milestones.m4 ? '✅ Klar' : '🔒 Låst'}</span>
+                </div>
+                <div className={`p-3 rounded-xl border flex items-center justify-between ${milestones.m5 ? 'bg-[#d8f3dc]/60 border-[#588157]' : 'bg-white opacity-60'}`}>
+                  <span>5.0 ⭐ på Fjällresorten (Säsongsklarering)</span>
+                  <span>{milestones.m5 ? '✅ Klar' : '🔒 Låst'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'achievements' && (
+          <div className="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 flex flex-col gap-6">
+            <h2 className="text-lg font-bold text-[#1b4332] border-b border-stone-100 pb-3 flex items-center gap-2">
+              <Award className="w-5 h-5 text-[#d4a373]" />
+              <span>Utmärkelser & Priser</span>
+            </h2>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {achievements.map(ach => (
+                <div 
+                  key={ach.id} 
+                  className={`p-4 rounded-xl border flex items-start gap-3 transition-all ${
+                    ach.unlocked 
+                      ? 'bg-[#d8f3dc]/40 border-[#588157]/50 shadow-sm' 
+                      : 'bg-stone-50 border-stone-200 opacity-60'
+                  }`}
+                >
+                  <div className="text-3xl p-2 rounded-lg bg-white shadow-inner flex items-center justify-center shrink-0">
+                    {ach.icon}
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-2">
+                      <h4 className="font-bold text-sm text-[#1b4332]">{ach.title}</h4>
+                      {ach.unlocked && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
+                    </div>
+                    <p className="text-xs text-stone-600">{ach.description}</p>
+                    <span className="text-[10px] font-semibold mt-1">
+                      {ach.unlocked ? '✅ Uppnådd' : '🔒 Låst'}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'help' && (
+          <div className="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-6 flex flex-col gap-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+              <h2 className="text-lg sm:text-xl font-bold text-[#1b4332] flex items-center gap-2">
+                <Info className="w-5 h-5 text-[#d4a373]" />
+                <span>{t.helpTitle}</span>
+              </h2>
+              <span className="text-xs font-semibold text-stone-500 bg-stone-100 px-2.5 py-1 rounded-full">
+                {t.helpSub}
+              </span>
+            </div>
+
+            {/* Quick Start 4 Steps */}
+            <div className="bg-[#f4f1ea]/80 border border-[#d4a373]/40 rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-stone-700">
+                <div className="bg-white rounded-xl p-3.5 border border-stone-200 flex flex-col gap-1.5">
+                  <span className="font-extrabold text-[#1b4332] text-sm">{t.helpStep1Title}</span>
+                  <p className="leading-relaxed">{t.helpStep1Desc}</p>
+                </div>
+                <div className="bg-white rounded-xl p-3.5 border border-stone-200 flex flex-col gap-1.5">
+                  <span className="font-extrabold text-[#1b4332] text-sm">{t.helpStep2Title}</span>
+                  <p className="leading-relaxed">{t.helpStep2Desc}</p>
+                </div>
+                <div className="bg-white rounded-xl p-3.5 border border-stone-200 flex flex-col gap-1.5">
+                  <span className="font-extrabold text-[#1b4332] text-sm">{t.helpStep3Title}</span>
+                  <p className="leading-relaxed">{t.helpStep3Desc}</p>
+                </div>
+                <div className="bg-white rounded-xl p-3.5 border border-stone-200 flex flex-col gap-1.5">
+                  <span className="font-extrabold text-[#1b4332] text-sm">{t.helpStep4Title}</span>
+                  <p className="leading-relaxed">{t.helpStep4Desc}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Guide Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 text-xs sm:text-sm text-stone-700">
+              <div className="bg-stone-50/70 border border-stone-200 rounded-2xl p-4 flex flex-col gap-2.5">
+                <h3 className="font-bold text-[#1b4332] flex items-center gap-2 text-sm">
+                  <span>🗺️</span> {t.helpBuildRulesTitle}
+                </h3>
+                <ul className="flex flex-col gap-1.5 text-xs leading-relaxed">
+                  <li>{t.helpBuildRulesGrass}</li>
+                  <li>{t.helpBuildRulesBeach}</li>
+                  <li>{t.helpBuildRulesWater}</li>
+                  <li>{t.helpBuildRulesRoadForest}</li>
+                </ul>
+              </div>
+
+              <div className="bg-stone-50/70 border border-stone-200 rounded-2xl p-4 flex flex-col gap-2.5">
+                <h3 className="font-bold text-[#1b4332] flex items-center gap-2 text-sm">
+                  <span>🎨</span> {t.helpTerrainTitle}
+                </h3>
+                <p className="text-xs leading-relaxed">{t.helpTerrainDesc}</p>
+              </div>
+
+              <div className="bg-stone-50/70 border border-stone-200 rounded-2xl p-4 flex flex-col gap-2.5">
+                <h3 className="font-bold text-[#1b4332] flex items-center gap-2 text-sm">
+                  <span>💰</span> {t.helpEconomyTitle}
+                </h3>
+                <p className="text-xs leading-relaxed">{t.helpEconomyDesc}</p>
+              </div>
+
+              <div className="bg-stone-50/70 border border-stone-200 rounded-2xl p-4 flex flex-col gap-2.5">
+                <h3 className="font-bold text-[#1b4332] flex items-center gap-2 text-sm">
+                  <span>👑</span> {t.helpPlusTitle}
+                </h3>
+                <p className="text-xs leading-relaxed">{t.helpPlusDesc}</p>
+                <p className="text-xs text-stone-600 leading-relaxed">{t.helpPwaNotice}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100 text-xs text-stone-500">
+              <span>{t.legalTermsLink}</span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPrivacyModal(true)}
+                  className="text-[#1b4332] hover:underline font-semibold cursor-pointer"
+                >
+                  {t.privacyLink}
+                </button>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() => setShowTermsModal(true)}
+                  className="text-[#1b4332] hover:underline font-semibold cursor-pointer"
+                >
+                  {t.termsLink}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Guest Problem Modal */}
+      {currentProblem && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-stone-200 flex flex-col gap-4 sm:gap-5">
+            {/* Header + Custom Animated Mini-Scene */}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-3">
+                <div className="text-2xl sm:text-3xl w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0 shadow-xs">
+                  {currentProblem.icon}
+                </div>
+                <div className="flex flex-col min-w-0">
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700">{t.problemModalHeader}</span>
+                  <h3 className="text-base sm:text-lg font-bold text-[#1b4332] leading-snug">{currentProblem.title}</h3>
+                </div>
+              </div>
+
+              {/* Animated Mini-Scene Stage */}
+              {currentProblem.sceneKey === 'mosquito' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-indigo-950/30 bg-gradient-to-b from-[#1e1b4b] via-[#4338ca]/85 to-[#b45309] shadow-inner select-none">
+                  {/* Twilight sun glow & pine silhouettes */}
+                  <div className="absolute bottom-5 left-1/2 -translate-x-1/2 w-28 h-14 rounded-t-full bg-amber-400/25 blur-md" />
+                  <div className="absolute bottom-4 left-3 text-3xl opacity-45">🌲🌲</div>
+                  <div className="absolute bottom-4 right-3 text-3xl opacity-45">🌲</div>
+                  {/* Grass ground */}
+                  <div className="absolute inset-x-0 bottom-0 h-5 bg-emerald-950 border-t border-emerald-800/60" />
+                  {/* Smoking charcoal grill */}
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center">
+                    <div className="relative w-12 h-8">
+                      <span className="animate-smoke absolute left-2 bottom-0 text-sm text-stone-200/80">💨</span>
+                      <span className="animate-smoke absolute left-5 bottom-1 text-base text-stone-100/75" style={{ animationDelay: '0.8s' }}>☁️</span>
+                    </div>
+                    <div className="w-12 h-6 rounded-b-full bg-stone-900 border-t-2 border-orange-500 shadow-md flex items-center justify-center relative">
+                      <div className="w-8 h-1 bg-orange-400/80 rounded-full animate-pulse" />
+                    </div>
+                    <div className="flex gap-3">
+                      <div className="w-1 h-3 bg-stone-400" />
+                      <div className="w-1 h-3 bg-stone-400" />
+                    </div>
+                  </div>
+                  {/* Buzzing mosquitoes */}
+                  <span className="animate-mosquito-a absolute top-6 left-[34%] text-lg drop-shadow">🦟</span>
+                  <span className="animate-mosquito-b absolute top-9 right-[32%] text-base drop-shadow" style={{ animationDelay: '0.4s' }}>🦟</span>
+                  <span className="animate-mosquito-a absolute top-14 left-[26%] text-sm drop-shadow" style={{ animationDelay: '0.9s' }}>🦟</span>
+                  <span className="animate-mosquito-b absolute top-5 left-[54%] text-base drop-shadow" style={{ animationDelay: '0.2s' }}>🦟</span>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'dog' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-emerald-200 bg-gradient-to-b from-sky-300 via-sky-100 to-emerald-200 shadow-inner select-none">
+                  {/* Sun & clouds */}
+                  <div className="absolute top-2.5 right-5 w-7 h-7 rounded-full bg-amber-300 shadow-[0_0_16px_rgba(252,211,77,0.9)]" />
+                  <div className="absolute top-3 left-6 text-lg opacity-80">☁️</div>
+                  {/* Grass lawn */}
+                  <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-emerald-600 to-emerald-500 border-t border-emerald-700/30" />
+                  {/* Pitched tent & surprised camper */}
+                  <div className="absolute bottom-3 left-4 flex items-end gap-1.5">
+                    <span className="text-4xl drop-shadow">⛺</span>
+                    <span className="text-xl mb-1 animate-bounce">😱</span>
+                  </div>
+                  {/* Running golden retriever carrying sausages */}
+                  <div className="animate-dog-dash absolute bottom-3 left-16 flex items-center gap-0.5">
+                    <span className="text-xs text-stone-600/80 font-bold tracking-tighter mr-0.5">💨</span>
+                    <span className="text-3xl drop-shadow scale-x-[-1] inline-block">🐕</span>
+                    <span className="text-lg -ml-2 -mt-2 drop-shadow">🌭</span>
+                  </div>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'flood' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-slate-700 bg-gradient-to-b from-slate-800 via-slate-700 to-slate-600 shadow-inner select-none">
+                  {/* Lightning flash overlay */}
+                  <div className="animate-lightning absolute inset-0 bg-amber-100/35 pointer-events-none" />
+                  {/* Storm clouds & bolt */}
+                  <div className="absolute top-1.5 left-4 text-2xl opacity-90">⛈️</div>
+                  <div className="absolute top-1.5 right-6 text-2xl opacity-90">🌧️</div>
+                  <span className="animate-lightning absolute top-5 left-1/2 -translate-x-1/2 text-2xl text-yellow-300">⚡</span>
+                  {/* Rain streaks */}
+                  {[12, 24, 36, 48, 60, 72, 84].map((pct, i) => (
+                    <div
+                      key={pct}
+                      className="animate-rain absolute top-2 w-0.5 h-4 bg-sky-200/75 rounded-full"
+                      style={{ left: `${pct}%`, animationDelay: `${(i % 4) * 0.22}s` }}
+                    />
+                  ))}
+                  {/* Caravan on rising water */}
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center z-10">
+                    <div className="flex items-end gap-1">
+                      <span className="text-4xl drop-shadow-md">🚐</span>
+                    </div>
+                  </div>
+                  {/* Rising wavy puddles around tires */}
+                  <div className="animate-water-rise absolute -bottom-1 -left-4 -right-4 h-7 bg-gradient-to-t from-sky-600 to-sky-400/85 border-t-2 border-sky-200/80 rounded-t-[40%] flex items-center justify-around text-xs text-sky-100/80">
+                    <span>〰️</span><span>〰️</span><span>〰️</span><span>〰️</span>
+                  </div>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'wifi' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-slate-800 bg-gradient-to-b from-[#0f172a] via-[#1e293b] to-[#1e3a2f] shadow-inner select-none">
+                  {/* Evening stars */}
+                  <div className="absolute top-2.5 left-6 text-xs text-amber-200/75">✦</div>
+                  <div className="absolute top-4 right-10 text-xs text-amber-200/60">✦</div>
+                  {/* Ground */}
+                  <div className="absolute inset-x-0 bottom-0 h-6 bg-emerald-950 border-t border-emerald-800/50" />
+                  {/* Campervan with cozy warm window glow */}
+                  <div className="absolute bottom-3 left-8 flex items-end gap-2">
+                    <span className="text-4xl drop-shadow">🚐</span>
+                    <span className="text-base mb-1 animate-spin text-amber-300" style={{ animationDuration: '2.5s' }}>⏳</span>
+                  </div>
+                  {/* Red blinking WiFi router & icon */}
+                  <div className="absolute bottom-3 right-10 flex flex-col items-center">
+                    <div className="animate-beacon flex flex-col items-center mb-1">
+                      <span className="text-2xl text-red-500">📡</span>
+                      <span className="text-[10px] font-extrabold text-red-400 bg-red-950/90 border border-red-500/60 px-1.5 py-0.2 rounded-md uppercase tracking-wider">
+                        No WiFi!
+                      </span>
+                    </div>
+                    <div className="w-12 h-3 bg-stone-800 border border-stone-600 rounded-sm flex items-center justify-end px-1.5 gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'sewage' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-stone-300 bg-gradient-to-b from-sky-100 via-stone-100 to-stone-300 shadow-inner select-none">
+                  {/* Concrete pad */}
+                  <div className="absolute inset-x-0 bottom-0 h-8 bg-stone-400 border-t-2 border-stone-500/50" />
+                  {/* Queued campervans */}
+                  <div className="absolute bottom-4 left-4 flex items-end gap-1">
+                    <span className="text-3xl drop-shadow">🚐</span>
+                    <span className="text-3xl drop-shadow opacity-90">🚐</span>
+                  </div>
+                  {/* Drain hatch & pulsing red warning beacon */}
+                  <div className="absolute bottom-3 right-10 flex flex-col items-center">
+                    <div className="animate-beacon mb-0.5 text-2xl">🚨</div>
+                    <div className="px-2 py-0.5 rounded bg-red-600 text-white text-[9px] font-extrabold tracking-wider uppercase shadow">
+                      FULL!
+                    </div>
+                    <div className="w-14 h-2.5 mt-1 rounded-full bg-stone-700 border border-stone-800 shadow-inner" />
+                  </div>
+                  <div className="absolute bottom-3 right-28 text-xl">🚧</div>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'grill' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-amber-300 bg-gradient-to-b from-amber-100 via-yellow-50 to-amber-200 shadow-inner select-none">
+                  {/* Sun */}
+                  <div className="absolute top-2 left-5 w-7 h-7 rounded-full bg-amber-400/80 shadow-[0_0_14px_rgba(251,191,36,0.85)]" />
+                  {/* Dry yellow grass */}
+                  <div className="absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-amber-500/90 to-yellow-400/85 border-t border-amber-600/40" />
+                  {/* Small foil grill with smoke & flying sparks */}
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center">
+                    <div className="relative w-16 h-12 flex items-end justify-center">
+                      <span className="animate-smoke absolute left-5 bottom-3 text-base text-stone-500/80">💨</span>
+                      <span className="animate-spark-r absolute left-8 bottom-2 w-2 h-2 rounded-full bg-orange-500 shadow-[0_0_6px_#f97316]" />
+                      <span className="animate-spark-l absolute left-6 bottom-2 w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_#fbbf24]" style={{ animationDelay: '0.45s' }} />
+                      <span className="animate-spark-r absolute left-7 bottom-3 w-1.5 h-1.5 rounded-full bg-red-500" style={{ animationDelay: '0.7s' }} />
+                      <span className="text-xl animate-pulse">🔥</span>
+                    </div>
+                    <div className="w-12 h-3 bg-stone-300 border border-stone-500 rounded-b-md shadow" />
+                    <div className="w-16 h-1.5 -mt-0.5 rounded-full bg-amber-900/45 blur-[1px]" />
+                  </div>
+                  <div className="absolute bottom-3 left-5 text-3xl opacity-85">⛺</div>
+                  <div className="absolute bottom-3 right-6 text-xl animate-bounce">⚠️</div>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'power' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-slate-700 bg-gradient-to-b from-slate-800 via-slate-700 to-emerald-950 shadow-inner select-none">
+                  <div className="absolute inset-x-0 bottom-0 h-6 bg-emerald-950 border-t border-emerald-800/50" />
+                  <div className="absolute bottom-3 left-8 flex items-end gap-2">
+                    <span className="text-4xl">🚐</span>
+                    <span className="text-xl mb-2 opacity-75">☕❓</span>
+                  </div>
+                  <div className="absolute bottom-3 right-12 flex flex-col items-center">
+                    <span className="animate-beacon text-2xl mb-1">⚡</span>
+                    <div className="w-5 h-10 bg-stone-300 border border-stone-500 rounded-t-md flex items-start justify-center pt-1">
+                      <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'mud' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-amber-900/30 bg-gradient-to-b from-sky-200 via-sky-100 to-amber-800/60 shadow-inner select-none">
+                  <div className="absolute inset-x-0 bottom-0 h-7 bg-gradient-to-r from-amber-900 via-amber-800 to-sky-600" />
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-end gap-1">
+                    <span className="text-sm animate-ping text-amber-950">💦</span>
+                    <span className="text-4xl inline-block -rotate-6 drop-shadow">🚐</span>
+                  </div>
+                  <div className="absolute bottom-2 right-5 text-2xl opacity-80">🌊</div>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'toilet' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-indigo-900/40 bg-gradient-to-b from-[#0f172a] via-[#1e1b4b] to-[#1b4332] shadow-inner select-none">
+                  <div className="absolute top-2.5 right-6 text-xl">🌙</div>
+                  <div className="absolute top-3 left-6 text-xs font-mono font-bold text-amber-300 bg-black/40 px-2 py-0.5 rounded-md border border-amber-400/30">
+                    🕒 02:00
+                  </div>
+                  <div className="absolute inset-x-0 bottom-0 h-6 bg-emerald-950 border-t border-emerald-800/50" />
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-3">
+                    <span className="text-3xl">🚿</span>
+                    <span className="text-3xl animate-bounce">🧻</span>
+                    <span className="text-xl text-red-400 font-bold">❗</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <p className="text-sm text-stone-700 bg-stone-50 p-3.5 rounded-xl border border-stone-200 leading-relaxed">
+              "{currentProblem.description}"
+            </p>
+
+            <div className="flex flex-col gap-2.5">
+              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">Välj hur du vill lösa situationen:</span>
+              {problemWarning && (
+                <div className="bg-red-50 border border-red-300 text-red-800 rounded-xl px-3 py-2 text-xs font-bold">
+                  {problemWarning}
+                </div>
+              )}
+              {currentProblem.options.map((opt, idx) => {
+                const cannotAfford = opt.cost > 0 && money < opt.cost;
+                return (
+                  <button
+                    key={idx}
+                    onClick={opt.resolve}
+                    className={`w-full text-left border-2 p-3.5 rounded-xl transition-all flex flex-col gap-1 cursor-pointer shadow-xs ${
+                      cannotAfford
+                        ? 'bg-stone-50 border-stone-200 opacity-75 hover:border-red-300'
+                        : 'bg-white hover:bg-[#d8f3dc]/35 border-stone-200 hover:border-[#2d6a4f]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sm text-[#1b4332]">{opt.text}</span>
+                      {cannotAfford && (
+                        <span className="text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-md shrink-0">
+                          För lite pengar
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-stone-600 font-medium">{opt.effectDescription}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Problem Result Toast / Modal */}
+      {problemResultMsg && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 flex flex-col gap-4 text-center">
+            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl mx-auto">
+              ✨
+            </div>
+            <h3 className="text-lg font-bold text-[#1b4332]">Beslut & Utfall</h3>
+            <p className="text-sm text-stone-700">{problemResultMsg}</p>
+            <button
+              onClick={() => setProblemResultMsg(null)}
+              className="bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-2.5 rounded-xl transition-colors text-sm"
+            >
+              Förstått! 👍
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Campingchefen Plus Modal */}
+      {showPlusModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-8 shadow-2xl border-4 border-yellow-400 flex flex-col gap-6 text-left relative">
+            <button
+              onClick={() => setShowPlusModal(false)}
+              className="absolute top-4 right-4 text-stone-400 hover:text-stone-700 font-bold text-xl p-1"
+              aria-label={t.closeBtn}
+            >
+              ✕
+            </button>
+
+            <div className="flex items-center gap-3 border-b border-stone-100 pb-4">
+              <div className="w-12 h-12 rounded-2xl bg-amber-400 text-stone-950 flex items-center justify-center text-2xl shadow-inner">
+                <Crown className="w-7 h-7 fill-stone-950" />
+              </div>
+              <div>
+                <h3 className="text-xl font-bold text-[#1b4332]">{t.plusModalTitle}</h3>
+                <p className="text-xs text-stone-500">{t.plusModalSubtitle}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5 text-xs text-stone-700">
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t.plusPerkLevels}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t.plusPerkBuildings}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t.plusPerkCapital}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t.plusPerkPrestige}</span>
+              </div>
+              <div className="flex items-center gap-2 bg-[#faedcd] p-2.5 rounded-xl border border-[#d4a373]">
+                <Gift className="w-4 h-4 text-[#bc6c25] shrink-0" />
+                <span className="font-medium">{t.plusPerkVoucherNotice}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 pt-2">
+              <a
+                href="https://buy.stripe.com/9B65kFggNci0bfJ3JVasg02"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-600 hover:to-yellow-500 text-stone-950 font-bold py-3.5 rounded-xl shadow-md transition-all text-sm flex items-center justify-center gap-2 text-center"
+              >
+                <Crown className="w-4 h-4 fill-stone-950" />
+                <span>{t.plusBuyBtn}</span>
+              </a>
+
+              <div className="flex items-center justify-center gap-3 text-[11px] text-stone-500">
+                <a
+                  href="https://buy.stripe.com/9B65kFggNci0bfJ3JVasg02"
+                  className="underline hover:text-stone-800"
+                >
+                  {t.plusSameTabLink}
+                </a>
+                <span>·</span>
+                <span>{t.plusSecurePayment}</span>
+              </div>
+
+              <div className="flex flex-col gap-1.5 mt-1">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder={t.plusCodePlaceholder}
+                    value={plusCodeInput}
+                    onChange={e => {
+                      setPlusCodeInput(e.target.value);
+                      if (plusCodeError) setPlusCodeError(null);
+                    }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') handleActivatePlus();
+                    }}
+                    className="flex-1 bg-stone-100 border border-stone-300 rounded-xl px-3 py-2 text-xs uppercase font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleActivatePlus}
+                    className="bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer"
+                  >
+                    {t.plusActivateCodeBtn}
+                  </button>
+                </div>
+                {plusCodeError && (
+                  <p className="text-[11px] font-semibold text-red-600 px-1">{plusCodeError}</p>
+                )}
+              </div>
+
+              {isAdmin && (
+                <button
+                  onClick={handleSimulatePurchase}
+                  className="text-[11px] text-amber-700 hover:underline text-center pt-0.5 cursor-pointer"
+                >
+                  🛠️ Testa köpflöde direkt som Admin (Simulera Stripe)
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Campingchefen Plus Thank You Modal (Stripe return ?pro=success) */}
+      {showThankYouModal && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border-4 border-yellow-400 flex flex-col gap-5 text-center relative overflow-hidden">
+            {/* Background decorative glow */}
+            <div className="absolute -top-12 -right-12 w-40 h-40 bg-yellow-200/50 rounded-full blur-2xl pointer-events-none" />
+            <div className="absolute -bottom-12 -left-12 w-40 h-40 bg-emerald-200/50 rounded-full blur-2xl pointer-events-none" />
+
+            <button
+              onClick={() => setShowThankYouModal(false)}
+              className="absolute top-4 right-4 text-stone-400 hover:text-stone-700 font-bold text-xl p-1 cursor-pointer z-10"
+              aria-label={t.closeBtn}
+            >
+              ✕
+            </button>
+
+            {/* Hero Badge */}
+            <div className="relative mx-auto">
+              <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-amber-400 via-yellow-300 to-amber-200 text-stone-950 flex items-center justify-center text-4xl shadow-lg ring-4 ring-yellow-100 animate-bounce">
+                👑
+              </div>
+              <div className="absolute -bottom-1 -right-1 bg-emerald-500 text-white p-1 rounded-full text-xs shadow">
+                <Check className="w-4 h-4 stroke-[3]" />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <h2 className="text-2xl font-black text-[#1b4332]">
+                {t.plusSuccessModalTitle}
+              </h2>
+              <p className="text-xs sm:text-sm text-stone-600">
+                {t.plusSuccessModalDesc}
+              </p>
+            </div>
+
+            {/* Bonus Box: Crazy Camper */}
+            <div className="bg-gradient-to-br from-[#fefae0] to-[#faedcd] p-4 sm:p-5 rounded-2xl border-2 border-[#d4a373] text-left flex flex-col gap-3 shadow-xs">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-[#bc6c25] text-white flex items-center justify-center text-base shrink-0 shadow-xs">
+                  🎁
+                </div>
+                <div>
+                  <h4 className="font-black text-sm text-[#bc6c25]">{t.plusSuccessEcoTitle}</h4>
+                  <p className="text-[11px] text-[#7f4f24]">{t.plusSuccessEcoSubtitle}</p>
+                </div>
+              </div>
+
+              <p className="text-xs text-stone-700 leading-relaxed">
+                {t.plusSuccessEcoDesc}
+              </p>
+
+              <a
+                href="https://app.crazycamper.org"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full bg-[#bc6c25] hover:bg-[#9c551b] text-white font-bold py-2.5 rounded-xl text-center text-xs transition-colors flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <span>{t.plusSuccessOpenAppBtn}</span>
+                <span>↗</span>
+              </a>
+            </div>
+
+            <button
+              onClick={() => {
+                setShowThankYouModal(false);
+                soundFX.playCash();
+              }}
+              className="w-full bg-gradient-to-r from-emerald-600 to-[#1b4332] hover:from-emerald-700 hover:to-[#143326] text-white font-bold py-3.5 rounded-xl shadow-md transition-all text-sm cursor-pointer"
+            >
+              {t.plusStartBuildingBtn}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Next Campsite Goal-Reached Celebration & Transition Modal */}
+      {pendingNextCampsite && (() => {
+        const nextStartCapital = calculateNextLevelStartingCapital(pendingNextCampsite, season, isPlusUnlocked);
+        const requiresPlusPurchase = pendingNextCampsite.isPlus && !isPlusUnlocked;
+        const dismissPopupToStay = () => {
+          setGoalPopupDismissedSiteId(currentCampsiteId);
+          setPendingNextCampsite(null);
+        };
+
+        return (
+          <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-[70] animate-fade-in">
+            <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border-2 border-amber-400 ring-4 ring-emerald-500/20 flex flex-col gap-5 relative">
+              <button
+                type="button"
+                onClick={dismissPopupToStay}
+                className="absolute top-4 right-4 text-stone-400 hover:text-stone-700 font-bold text-lg p-1 cursor-pointer"
+                aria-label={t.closeBtn}
+              >
+                ✕
+              </button>
+
+              <div className="flex items-center gap-3.5 border-b border-stone-100 pb-4 pr-6">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-100 to-emerald-100 border border-amber-300 text-[#1b4332] flex items-center justify-center text-3xl shrink-0 shadow-xs">
+                  🎉
+                </div>
+                <div className="min-w-0">
+                  <span className="inline-block text-[10px] uppercase font-extrabold tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full mb-1">
+                    🏆 {t.goalModalBadge.replace('{id}', String(currentCampsite.id))}
+                  </span>
+                  <h3 className="text-lg sm:text-xl font-extrabold text-[#1b4332] leading-tight">
+                    {t.goalModalTitle}
+                  </h3>
+                  <span className="text-xs text-stone-500 flex items-center gap-1 mt-0.5">
+                    <span>{pendingNextCampsite.imageEmoji}</span>
+                    <span>
+                      #{pendingNextCampsite.id}: <strong>{pendingNextCampsite.name}</strong> ({pendingNextCampsite.location})
+                    </span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 flex flex-col gap-2 text-sm text-stone-700 leading-relaxed">
+                <p>
+                  {t.goalModalDesc
+                    .replace('{money}', nextStartCapital.toLocaleString())
+                    .replace('{name}', pendingNextCampsite.name)}
+                </p>
+                <p className="text-xs text-stone-600">
+                  {t.goalModalFormulaHint}
+                </p>
+              </div>
+
+              {requiresPlusPurchase && (
+                <div className="bg-gradient-to-r from-amber-100 to-yellow-50 border border-amber-300 rounded-2xl p-3 text-xs font-semibold text-amber-950 flex items-center gap-2">
+                  <span>👑</span>
+                  <span>
+                    {t.goalModalPlusNotice
+                      .replace('{id}', String(pendingNextCampsite.id))
+                      .replace('{name}', pendingNextCampsite.name)}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2.5">
+                {requiresPlusPurchase ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dismissPopupToStay();
+                      setShowPlusModal(true);
+                    }}
+                    className="w-full bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-600 hover:to-yellow-500 text-stone-950 font-extrabold py-3.5 px-4 rounded-xl shadow-md transition-all text-sm cursor-pointer"
+                  >
+                    {t.goalModalUnlockPlusBtn}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={confirmAdvanceToNextCampsite}
+                    className="w-full bg-gradient-to-r from-[#1b4332] to-emerald-700 hover:from-[#143326] hover:to-emerald-800 text-white font-bold py-3.5 px-4 rounded-xl shadow-md transition-all text-sm cursor-pointer"
+                  >
+                    {t.goalModalAdvanceBtn
+                      .replace('{name}', pendingNextCampsite.name)
+                      .replace('{money}', nextStartCapital.toLocaleString())}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={dismissPopupToStay}
+                  className="w-full bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold py-2.5 px-4 rounded-xl transition-colors text-xs cursor-pointer"
+                >
+                  {t.goalModalStayBtn}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Victory Modal */}
+      {(showVictoryModal || milestones.m5) && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-8 shadow-2xl border-4 border-yellow-400 flex flex-col gap-6 text-center">
+            <div className="w-20 h-20 rounded-full bg-yellow-100 text-yellow-600 flex items-center justify-center text-4xl mx-auto shadow-inner">
+              🏆
+            </div>
+            <div className="flex flex-col gap-2">
+              <h2 className="text-2xl font-bold text-[#1b4332]">Grattis! Du har byggt upp Sveriges främsta campingkedja!</h2>
+              <p className="text-sm text-stone-600">
+                Fjällresorten har nått 5.0 ⭐ och du har erövrat alla svenska campingpärlor under Säsong {season}.
+              </p>
+            </div>
+            <div className="flex flex-col gap-3">
+              <a
+                href="https://crazycamper.org"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full bg-[#d8f3dc] hover:bg-[#b7e4c7] text-[#1b4332] font-bold py-3 rounded-xl shadow-xs transition-colors text-xs flex items-center justify-center gap-2"
+              >
+                <span>📍 Se riktiga campingplatser här på Campsite Swe ↗</span>
+              </a>
+              <button
+                onClick={handleStartNextSeason}
+                className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-3.5 rounded-xl shadow transition-colors text-sm flex items-center justify-center gap-2"
+              >
+                <Sparkles className="w-4 h-4 text-yellow-300" />
+                <span>Starta nästa säsong (Tuffare ekonomi & högre sparmål)</span>
+              </button>
+              <button
+                onClick={() => setShowVictoryModal(false)}
+                className="text-stone-500 hover:text-stone-700 text-xs font-semibold py-2"
+              >
+                Fortsätt spela i nuvarande säsong
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Overnight Summary Modal */}
+      {overnightSummary && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 flex flex-col gap-6">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#d8f3dc] flex items-center justify-center text-xl">
+                  🌅
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-[#1b4332]">{t.morningReportTitle}</h3>
+                  <p className="text-xs text-stone-500">
+                    {t.morningReportSubtitle
+                      .replace('{prev}', String(day - 1))
+                      .replace('{curr}', String(day))}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setOvernightSummary(null)}
+                className="text-stone-400 hover:text-stone-700 text-lg font-bold p-1"
+                aria-label={t.closeBtn}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="bg-[#faedcd]/60 rounded-xl p-4 border border-[#d4a373]/40 flex flex-col gap-1.5">
+              <div className="font-bold text-sm text-[#1b4332] flex items-center gap-2">
+                <span>☀️</span> {overnightSummary.morningEventTitle}
+              </div>
+              <p className="text-xs text-stone-700">{overnightSummary.morningEventDesc}</p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-stone-50 p-3 rounded-xl border border-stone-200 flex flex-col gap-1">
+                <span className="text-xs text-stone-500">{t.netIncomeLabel}</span>
+                <span className="text-lg font-bold text-emerald-700 tabular-nums">+{overnightSummary.income.toLocaleString()} {t.moneyLabel}</span>
+              </div>
+              <div className="bg-stone-50 p-3 rounded-xl border border-stone-200 flex flex-col gap-1">
+                <span className="text-xs text-stone-500">{t.newGuestsDeparturesLabel}</span>
+                <span className="text-lg font-bold text-[#1b4332] tabular-nums">+{overnightSummary.newGuestsCount} / -{overnightSummary.departedCount}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <h4 className="text-xs font-bold text-stone-500 uppercase tracking-wider">{t.nightReviewsLabel}</h4>
+              <div className="flex flex-col gap-2 max-h-40 overflow-y-auto pr-1">
+                {overnightSummary.reviews.map((review, idx) => (
+                  <div key={idx} className="bg-stone-50 p-3 rounded-xl border border-stone-200 text-xs italic text-stone-700">
+                    "{review}"
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <button
+              onClick={() => setOvernightSummary(null)}
+              className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-3 rounded-xl shadow transition-colors text-sm"
+            >
+              {t.startDayMorningBtn}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Footer */}
+      <footer className="bg-white border-t border-stone-200 py-4 px-6 flex flex-wrap items-center justify-between gap-4 text-xs text-stone-500">
+        <div>Crazy Camper: Campingchefen ({t.seasonLabel} {season}) 🌲</div>
+        <div className="flex items-center gap-3 flex-wrap">
+          <button
+            onClick={() => setShowPrivacyModal(true)}
+            className="hover:text-stone-800 underline transition-colors cursor-pointer"
+          >
+            {t.privacyLink}
+          </button>
+          <span>·</span>
+          <button
+            onClick={() => setShowTermsModal(true)}
+            className="hover:text-stone-800 underline transition-colors cursor-pointer"
+          >
+            {t.termsLink}
+          </button>
+          <span>·</span>
+          <button
+            onClick={() => setShowEcosystemModal(true)}
+            className="text-[#1b4332] hover:text-[#2d6a4f] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <span>🎪 Crazy Camper – Fler appar & spel</span>
+          </button>
+          <span>·</span>
+          {!isPlusUnlocked && (
+            <button
+              onClick={() => setShowPlusModal(true)}
+              className="text-amber-600 hover:text-amber-700 font-bold flex items-center gap-1 transition-colors cursor-pointer"
+            >
+              <Crown className="w-3.5 h-3.5 fill-amber-600" />
+              <span>Campingchefen Plus (29 kr)</span>
+            </button>
+          )}
+          <button
+            onClick={handleRestartCareer}
+            className="text-red-600 hover:text-red-700 font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>🔄 Starta om karriär</span>
+          </button>
+        </div>
+      </footer>
+
+      {/* Privacy Policy Modal */}
+      {showPrivacyModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-stone-200 flex flex-col gap-5 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+              <div>
+                <h2 className="text-xl font-bold text-[#1b4332]">Integritetspolicy</h2>
+                <p className="text-[11px] text-stone-400">Crazy Camper: Campingchefen · Uppdaterad 2026</p>
+              </div>
+              <button
+                onClick={() => setShowPrivacyModal(false)}
+                className="text-stone-400 hover:text-stone-700 text-lg font-bold p-1 cursor-pointer"
+                aria-label="Stäng"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="flex flex-col gap-3.5 text-xs text-stone-700 leading-relaxed">
+              <p>
+                Vi på Crazy Camper värnar om din integritet. Denna policy förklarar på ett enkelt sätt vilken data som behandlas när du spelar <strong>Crazy Camper: Campingchefen</strong>.
+              </p>
+              <h3 className="font-bold text-sm text-[#1b4332] mt-1">1. Lokal lagring av speldata</h3>
+              <p>
+                Dina framsteg i spelet — inklusive kassa, betyg, byggnader, terrängredigeringar per bana och upplåsta förmåner — sparas lokalt på din egen enhet via webbläsarens <code>localStorage</code>. Vi lagrar inte din spelprofil på externa servrar.
+              </p>
+              <h3 className="font-bold text-sm text-[#1b4332] mt-1">2. Inloggning &amp; Betalningar</h3>
+              <p>
+                Eventuell frivillig inloggning med Google hanteras säkert via <strong>Firebase Authentication</strong> (Google) — vi får aldrig tillgång till ditt lösenord. Köp av <em>Campingchefen Plus</em> hanteras av <strong>Stripe</strong>; kort- och betalningsuppgifter behandlas uteslutande av Stripe och lagras aldrig i spelet.
+              </p>
+              <h3 className="font-bold text-sm text-[#1b4332] mt-1">3. Kakor (Cookies) &amp; App-cache (PWA)</h3>
+              <p>
+                Spelet använder lokal lagring och PWA-cache (Service Worker) för snabb laddning och möjlighet att spara spelet på hemskärmen. Inga tredjepartscookies för annonsspårning eller beteendestyrd reklam används.
+              </p>
+              <h3 className="font-bold text-sm text-[#1b4332] mt-1">4. Externa länkar</h3>
+              <p>
+                Spelet länkar till övriga tjänster inom Crazy Camper (<code>crazycamper.org</code> och <code>app.crazycamper.org</code>). Externa webbplatser har egna integritetspolicys.
+              </p>
+              <h3 className="font-bold text-sm text-[#1b4332] mt-1">5. Radering av data &amp; Kontakt</h3>
+              <p>
+                Du kan när som helst radera all lokalt sparad speldata genom knappen <em>Starta om karriär</em> eller genom att rensa webbplatsdata i din webbläsare. Vid frågor är du välkommen att kontakta oss via{' '}
+                <a href="https://crazycamper.org" target="_blank" rel="noopener noreferrer" className="text-[#1b4332] font-semibold underline">
+                  crazycamper.org
+                </a>.
+              </p>
+            </div>
+            <button
+              onClick={() => setShowPrivacyModal(false)}
+              className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-3 rounded-xl shadow transition-colors text-sm cursor-pointer"
+            >
+              Stäng
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Terms of Service Modal */}
+      {showTermsModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-stone-200 flex flex-col gap-5 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+              <div>
+                <h2 className="text-xl font-bold text-[#1b4332]">Användarvillkor</h2>
+                <p className="text-[11px] text-stone-400">Crazy Camper: Campingchefen · Uppdaterad 2026</p>
+              </div>
+              <button
+                onClick={() => setShowTermsModal(false)}
+                className="text-stone-400 hover:text-stone-700 text-lg font-bold p-1 cursor-pointer"
+                aria-label="Stäng"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="flex flex-col gap-3.5 text-xs text-stone-700 leading-relaxed">
+              <p>
+                Genom att spela <strong>Crazy Camper: Campingchefen</strong> godkänner du nedanstående användarvillkor.
+              </p>
+              <h3 className="font-bold text-sm text-[#1b4332] mt-1">1. Om tjänsten</h3>
+              <p>
+                Campingchefen är ett fristående simuleringsspel som tillhandahålls i underhållningssyfte i befintligt skick. Alla valutor, intäkter, kostnader, betyg och gästhändelser i spelet är helt fiktiva.
+              </p>
+              <h3 className="font-bold text-sm text-[#1b4332] mt-1">2. Speldata &amp; Ansvar</h3>
+              <p>
+                All speldata och dina egna terrängändringar lagras lokalt i din webbläsare (<code>localStorage</code>). Vi ansvarar inte för förlorade framsteg om webbläsardata rensas, vid privat surfning eller vid byte av enhet.
+              </p>
+              <h3 className="font-bold text-sm text-[#1b4332] mt-1">3. Campingchefen Plus &amp; Kampanjkoder</h3>
+              <p>
+                Uppgradering till <em>Campingchefen Plus</em> kan ske via engångsbetalning hos Stripe eller genom giltig kampanjkod utdelad av Crazy Camper. Kampanjkoder gäller enligt villkoren för respektive kampanj, kan vara tidsbegränsade och kan ändras eller avslutas utan föregående meddelande. Digitalt innehåll som låses upp omedelbart tillhandahålls i befintligt skick.
+              </p>
+              <h3 className="font-bold text-sm text-[#1b4332] mt-1">4. Ändringar i spelet</h3>
+              <p>
+                Vi förbehåller oss rätten att löpande uppdatera, förbättra eller ändra spelmekanik, banor, priser i spelet samt dessa användarvillkor.
+              </p>
+              <h3 className="font-bold text-sm text-[#1b4332] mt-1">5. Upphovsrätt</h3>
+              <p>
+                All grafik, kartor, text, ljud och kod i <em>Crazy Camper: Campingchefen</em> skyddas av upphovsrätt och tillhör Crazy Camper. Innehållet får inte kopieras, säljas eller återpubliceras utan skriftligt tillstånd.
+              </p>
+            </div>
+            <button
+              onClick={() => setShowTermsModal(false)}
+              className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-3 rounded-xl shadow transition-colors text-sm cursor-pointer"
+            >
+              Stäng
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Google Login Modal */}
+      {showLoginModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-stone-200 flex flex-col gap-6 text-center">
+            <div className="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-3xl mx-auto shadow-inner">
+              🔐
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <h2 className="text-xl font-bold text-[#1b4332]">Logga in med Google</h2>
+              <p className="text-xs text-stone-500">
+                Logga in säkert med ditt Google-konto via Firebase Auth.
+              </p>
+            </div>
+            {loginError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-xs font-medium text-left">
+                {loginError}
+              </div>
+            )}
+            <div className="flex flex-col gap-2 pt-2">
+              <button
+                type="button"
+                disabled={authInProgress}
+                onClick={handleGoogleSignIn}
+                className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] disabled:opacity-60 text-white font-bold py-3 rounded-xl shadow transition-colors text-sm cursor-pointer flex items-center justify-center gap-2"
+              >
+                <span>{authInProgress ? 'Öppnar Google-inloggning...' : 'Fortsätt med Google'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLoginModal(false)}
+                className="text-stone-500 hover:text-stone-700 text-xs font-semibold py-2 cursor-pointer"
+              >
+                Avbryt
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin & Testpanel Modal (Strictly gated behind verified Firebase Auth Admin) */}
+      {isAdmin && showAdminModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-8 shadow-2xl border-4 border-amber-400 flex flex-col gap-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl shadow-inner">
+                  🛡️
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-[#1b4332]">Admin & Testpanel</h2>
+                  <p className="text-xs text-stone-500">Exklusiva utvecklar- och testverktyg för {user?.email}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowAdminModal(false)}
+                className="text-stone-400 hover:text-stone-700 text-lg font-bold p-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-6 text-xs text-stone-700">
+              {/* Section 1: Quick Jump Campsites */}
+              <div className="flex flex-col gap-2.5 bg-stone-50 p-4 rounded-2xl border border-stone-200">
+                <h3 className="font-bold text-sm text-[#1b4332] flex items-center gap-1.5">
+                  <span>🗺️</span> Hoppa till valfri camping (Nivå 1–{CAMPSITES.length})
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {CAMPSITES.map(c => {
+                    const siteGrid = resolveCampsiteGrid(c, terrainBySite[c.id]);
+                    return (
+                      <button
+                        key={c.id}
+                        onClick={() => {
+                          setCurrentCampsiteId(c.id);
+                          setPlots(createInitialPlotsForCampsite(siteGrid.cols, siteGrid.rows, siteGrid.terrain));
+                          setSelectedPlotId(null);
+                          addLog(`🛡️ [Admin] Hoppade direkt till ${c.name} (${c.location})`, 'success');
+                          setShowAdminModal(false);
+                        }}
+                        className={`p-2.5 rounded-xl border text-left font-semibold transition-all cursor-pointer flex items-center justify-between ${
+                          currentCampsiteId === c.id ? 'bg-[#d8f3dc] border-[#588157] text-[#1b4332]' : 'bg-white border-stone-200 hover:border-stone-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span>{c.imageEmoji}</span>
+                          <div>
+                            <div className="font-bold">{c.name}</div>
+                            <div className="text-[10px] text-stone-500">Nivå {c.id} · {siteGrid.cols}×{siteGrid.rows} rutor</div>
+                          </div>
+                        </div>
+                        {currentCampsiteId === c.id && <span className="text-[10px] font-bold text-emerald-700">Aktiv</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Section 2: Season & Prestige Difficulty Scaling */}
+              <div className="flex flex-col gap-3 bg-stone-50 p-4 rounded-2xl border border-stone-200">
+                <h3 className="font-bold text-sm text-[#1b4332] flex items-center gap-1.5">
+                  <span>📈</span> Säsong & Prestige-nivå (Testa svårighetsgrad)
+                </h3>
+                <div className="flex items-center gap-3">
+                  <span className="font-semibold">Välj säsong:</span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[1, 2, 4, 6, 8, 10].map(s => (
+                      <button
+                        key={s}
+                        onClick={() => setSeason(s)}
+                        className={`px-3 py-1.5 rounded-xl font-bold text-xs cursor-pointer transition-colors ${
+                          season === s ? 'bg-[#1b4332] text-white' : 'bg-white border border-stone-300 hover:bg-stone-100'
+                        }`}
+                      >
+                        Säsong {s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2 pt-1">
+                  <div className="bg-white p-2.5 rounded-xl border border-stone-200 flex flex-col">
+                    <span className="text-stone-400 text-[10px]">Intäktsfaktor</span>
+                    <span className="font-mono font-bold text-emerald-700 text-sm">{(Math.max(0.55, Math.pow(0.92, season - 1))).toFixed(2)}x</span>
+                  </div>
+                  <div className="bg-white p-2.5 rounded-xl border border-stone-200 flex flex-col">
+                    <span className="text-stone-400 text-[10px]">Kostnadsfaktor</span>
+                    <span className="font-mono font-bold text-red-600 text-sm">{(Math.min(1.8, Math.pow(1.10, season - 1))).toFixed(2)}x</span>
+                  </div>
+                  <div className="bg-white p-2.5 rounded-xl border border-stone-200 flex flex-col">
+                    <span className="text-stone-400 text-[10px]">Kapitalkrav</span>
+                    <span className="font-mono font-bold text-amber-700 text-sm">{(1 + (season - 1) * 0.25).toFixed(2)}x</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 3: Plus & Test Cheats */}
+              <div className="flex flex-col gap-3 bg-stone-50 p-4 rounded-2xl border border-stone-200">
+                <h3 className="font-bold text-sm text-[#1b4332] flex items-center gap-1.5">
+                  <span>⚡</span> Resurser & Plus-status
+                </h3>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={() => {
+                      setIsPlusUnlocked(!isPlusUnlocked);
+                      addLog(`🛡️ [Admin] Campingchefen Plus är nu ${!isPlusUnlocked ? 'AKTIVERAD' : 'AVAKTIVERAD'}`, 'success');
+                    }}
+                    className={`px-4 py-2 rounded-xl font-bold text-xs cursor-pointer transition-colors flex items-center gap-1.5 ${
+                      isPlusUnlocked ? 'bg-amber-500 text-stone-950' : 'bg-white border border-stone-300 text-stone-700 hover:bg-stone-100'
+                    }`}
+                  >
+                    <Crown className="w-4 h-4 fill-current" />
+                    <span>Campingchefen Plus: {isPlusUnlocked ? 'PÅ (Test)' : 'AV'}</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setMoney(m => m + 10000);
+                      addLog('🛡️ [Admin] Lade till +10 000 kr testkapital', 'success');
+                      soundFX.playCash();
+                    }}
+                    className="bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer shadow-xs"
+                  >
+                    +10 000 kr testkapital 💰
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setRating(r => Math.min(5.0, r + 0.5));
+                      addLog('🛡️ [Admin] Höjde betyget med +0.5 ⭐', 'success');
+                      soundFX.playCash();
+                    }}
+                    className="bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer shadow-xs"
+                  >
+                    +0.5 ⭐ betyg ✨
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setShowAdminModal(false);
+                      setShowThankYouModal(true);
+                      soundFX.playCash();
+                    }}
+                    className="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer shadow-xs flex items-center gap-1.5"
+                  >
+                    <span>🎁 Visa Tackruta (Stripe-retur)</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setShowAdminModal(false)}
+              className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-3 rounded-xl shadow transition-colors text-sm cursor-pointer"
+            >
+              Klar & Stäng panel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Crazy Camper Universe / Ecosystem Modal */}
+      {showEcosystemModal && (
+        <div
+          onClick={() => setShowEcosystemModal(false)}
+          className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#fefae0] rounded-3xl max-w-4xl w-full p-5 sm:p-8 shadow-2xl border-4 border-[#588157] flex flex-col gap-5 max-h-[90vh] overflow-y-auto relative"
+          >
+            <button
+              onClick={() => setShowEcosystemModal(false)}
+              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/80 hover:bg-white text-stone-500 hover:text-stone-800 font-bold text-lg flex items-center justify-center shadow-xs border border-stone-200 cursor-pointer transition-colors"
+              aria-label="Stäng"
+            >
+              ✕
+            </button>
+
+            <div className="flex flex-col gap-1.5 pr-10 border-b border-[#d4a373]/40 pb-4">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#2d6a4f] bg-[#d8f3dc] px-3 py-1 rounded-full w-fit">
+                <span>Crazy Camper</span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black text-[#1b4332] leading-snug">
+                🎪 {t.ecoModalTitle}
+              </h2>
+              <p className="text-xs sm:text-sm text-stone-600">
+                {t.ecoModalSubtitle}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {CRAZY_CAMPER_APPS_10.map((appItem, idx) => {
+                const isHere = isCurrentCrazyCamperApp(appItem.id);
+                const isLastOdd = idx === CRAZY_CAMPER_APPS_10.length - 1 && CRAZY_CAMPER_APPS_10.length % 2 === 1;
+                return (
+                  <a
+                    key={appItem.id}
+                    href={appItem.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`group bg-white rounded-2xl p-4 sm:p-5 border-2 transition-all duration-200 flex flex-col justify-between gap-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 ${
+                      isHere
+                        ? 'border-emerald-500 ring-2 ring-emerald-200/70 bg-gradient-to-br from-white to-emerald-50/40'
+                        : 'border-stone-200 hover:border-[#588157]'
+                    } ${isLastOdd ? 'md:col-span-2' : ''}`}
+                  >
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3">
+                          <div className="w-12 h-12 rounded-2xl bg-[#faedcd] border border-[#d4a373]/40 flex items-center justify-center text-2xl shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                            {appItem.emoji}
+                          </div>
+                          <div>
+                            <h3 className="font-extrabold text-sm sm:text-base text-[#1b4332] group-hover:text-[#2d6a4f] transition-colors">
+                              {appItem.name}
+                            </h3>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${appItem.badgeColor}`}>
+                                {appItem.badge[language] || appItem.badge.sv}
+                              </span>
+                              {isHere && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white shadow-xs">
+                                  ✓ {t.ecoCurrentAppBadge}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-stone-600 leading-relaxed">
+                        {appItem.description[language] || appItem.description.sv}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                      <span className="text-[11px] font-medium text-stone-400">
+                        {appItem.url.replace('https://', '')}
+                      </span>
+                      <span className="bg-[#1b4332] group-hover:bg-[#2d6a4f] text-white font-bold text-xs px-3.5 py-1.5 rounded-xl shadow-xs transition-colors inline-flex items-center gap-1">
+                        <span>{t.ecoOpenBtn} ↗</span>
+                      </span>
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <a
+                href="https://crazycamper.org"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-bold text-[#2d6a4f] hover:underline"
+              >
+                {t.ecoModalExploreAll}
+              </a>
+              <button
+                onClick={() => setShowEcosystemModal(false)}
+                className="w-full sm:w-auto bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold px-6 py-2.5 rounded-xl shadow-xs transition-colors text-sm cursor-pointer"
+              >
+                {t.closeBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* PWA Home Screen Install Mini-Guide Modal (iOS Safari & Android Chrome fallback) */}
+      {showInstallGuideModal && (
+        <div
+          onClick={() => setShowInstallGuideModal(false)}
+          className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#fefae0] rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border-4 border-[#588157] flex flex-col gap-4 relative"
+          >
+            <button
+              type="button"
+              onClick={() => setShowInstallGuideModal(false)}
+              className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/85 hover:bg-white text-stone-500 hover:text-stone-800 font-bold flex items-center justify-center shadow-xs border border-stone-200 cursor-pointer"
+              aria-label="Stäng"
+            >
+              ✕
+            </button>
+
+            <div className="pr-8">
+              <h2 className="text-lg sm:text-xl font-black text-[#1b4332]">
+                📲 Spara appen på din hemskärm
+              </h2>
+              <p className="text-xs sm:text-sm text-stone-600 mt-1">
+                Lägg till Campingchefen på mobilen så öppnas spelet i helskärm precis som en vanlig app!
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              {/* iPhone / iPad (Safari) */}
+              <div
+                className={`rounded-2xl p-3.5 border-2 transition-colors ${
+                  isIOSDevice
+                    ? 'bg-emerald-50/90 border-emerald-500 shadow-xs'
+                    : 'bg-white border-stone-200'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="font-extrabold text-sm text-[#1b4332] flex items-center gap-1.5">
+                    <span>🍎</span>
+                    <span>iPhone / iPad (Safari)</span>
+                  </span>
+                  {isIOSDevice && (
+                    <span className="text-[10px] font-bold text-emerald-800">Din enhet</span>
+                  )}
+                </div>
+                <ol className="text-xs sm:text-sm text-stone-700 space-y-1.5">
+                  <li className="flex items-start gap-2">
+                    <span className="font-bold text-[#1b4332] shrink-0">1.</span>
+                    <span>
+                      Tryck på <strong>Dela-symbolen</strong> (fyrkant med pil uppåt ⬆️) längst ner i webbläsaren.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="font-bold text-[#1b4332] shrink-0">2.</span>
+                    <span>
+                      Scrolla ner och välj <strong>&apos;Lägg till på hemskärmen&apos;</strong> ➕.
+                    </span>
+                  </li>
+                </ol>
+              </div>
+
+              {/* Android (Chrome) */}
+              <div
+                className={`rounded-2xl p-3.5 border-2 transition-colors ${
+                  isAndroidDevice
+                    ? 'bg-emerald-50/90 border-emerald-500 shadow-xs'
+                    : 'bg-white border-stone-200'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="font-extrabold text-sm text-[#1b4332] flex items-center gap-1.5">
+                    <span>🤖</span>
+                    <span>Android (Chrome)</span>
+                  </span>
+                  {isAndroidDevice && (
+                    <span className="text-[10px] font-bold text-emerald-800">Din enhet</span>
+                  )}
+                </div>
+                <ol className="text-xs sm:text-sm text-stone-700 space-y-1.5">
+                  <li className="flex items-start gap-2">
+                    <span className="font-bold text-[#1b4332] shrink-0">1.</span>
+                    <span>
+                      Tryck på de <strong>tre prickarna (⋮)</strong> uppe till höger.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="font-bold text-[#1b4332] shrink-0">2.</span>
+                    <span>
+                      Välj <strong>&apos;Installera appen&apos;</strong> eller <strong>&apos;Lägg till på startskärmen&apos;</strong>.
+                    </span>
+                  </li>
+                </ol>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowInstallGuideModal(false)}
+              className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-2.5 rounded-xl shadow-xs transition-colors text-sm cursor-pointer"
+            >
+              Okej, jag förstår 👍
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
