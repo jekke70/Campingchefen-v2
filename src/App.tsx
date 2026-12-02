@@ -2558,7 +2558,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-[100dvh] overflow-hidden bg-[#f4f1ea] text-[#2b3a32] flex flex-col font-sans selection:bg-[#a3b18a] selection:text-white">
+    <div className="min-h-[100dvh] lg:h-[100dvh] overflow-x-hidden lg:overflow-hidden bg-[#f4f1ea] text-[#2b3a32] flex flex-col font-sans selection:bg-[#a3b18a] selection:text-white">
       {/* Lawn Mower Driving Animation Overlay */}
       {isMowingAnimation && (
         <div className="fixed inset-0 pointer-events-none z-50 flex items-center overflow-hidden">
@@ -2569,31 +2569,31 @@ export default function App() {
         </div>
       )}
 
-      {/* Top Header: Compact Single-Row Navigation & Actions */}
-      <header className="bg-white border-b border-stone-200 sticky top-0 z-40 px-2.5 sm:px-4 py-1.5 shadow-xs">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 whitespace-nowrap">
+      {/* Top Header: Responsive Two-Row Mobile Header / Single-Row Desktop Navigation */}
+      <header className="bg-white border-b border-stone-200 sticky top-0 z-40 px-2.5 sm:px-4 py-1.5 shadow-xs shrink-0">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           {/* Brand */}
           <button
             type="button"
             onClick={() => navigateTab('camping')}
-            className="flex items-center gap-1.5 text-left cursor-pointer shrink-0 group"
+            className="order-1 flex items-center gap-1.5 text-left cursor-pointer min-w-0 group"
             title={`${currentCampsite.name} (${currentCampsite.location})`}
           >
-            <span className="w-7 h-7 rounded-lg bg-[#1b4332] text-white flex items-center justify-center text-sm shadow-xs group-hover:scale-105 transition-transform">
+            <span className="w-7 h-7 rounded-lg bg-[#1b4332] text-white flex items-center justify-center text-sm shadow-xs shrink-0 group-hover:scale-105 transition-transform">
               {currentCampsite.imageEmoji}
             </span>
-            <span className="font-extrabold text-sm sm:text-base tracking-tight text-[#1b4332]">
+            <span className="font-extrabold text-sm sm:text-base tracking-tight text-[#1b4332] truncate">
               Campingchefen
             </span>
             {isPlusUnlocked && (
-              <span className="bg-yellow-400 text-stone-950 text-[9px] font-black px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5">
+              <span className="bg-yellow-400 text-stone-950 text-[9px] font-black px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5 shrink-0">
                 <Crown className="w-2.5 h-2.5 fill-stone-950" /> PLUS
               </span>
             )}
           </button>
 
           {/* Desktop Single-Row Navigation */}
-          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0">
+          <nav className="hidden lg:flex lg:order-2 items-center gap-0.5 xl:gap-1 min-w-0">
             <button
               onClick={() => navigateTab('camping')}
               className={`px-2 py-1 rounded-lg font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
@@ -2781,8 +2781,8 @@ export default function App() {
             </div>
           </nav>
 
-          {/* Right Quick Actions + Language Flag Switcher + Mobile Hamburger */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Row 1 Right on mobile (< 640px), Right end on sm+: Language Flag Switcher + Mobile Hamburger */}
+          <div className="order-2 sm:order-3 lg:order-4 flex items-center gap-1.5 shrink-0">
             {/* Flag Language Selector */}
             <div className="relative">
               <button
@@ -2827,74 +2827,82 @@ export default function App() {
               )}
             </div>
 
-            {!isAppInstalled && (
-              <button
-                type="button"
-                onClick={handleInstallAppClick}
-                className="inline-flex bg-[#e9f5ec] hover:bg-[#d8f3dc] text-[#1b4332] border border-[#52b788]/60 font-bold px-2 sm:px-2.5 py-1 rounded-lg shadow-2xs transition-colors items-center gap-1 text-xs cursor-pointer whitespace-nowrap shrink-0"
-                title={t.installApp}
-              >
-                <span>📲</span>
-                <span className="hidden sm:inline">{t.installApp}</span>
-                <span className="sm:hidden">{t.installAppShort}</span>
-              </button>
-            )}
-
-            <button
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                setShowEcosystemModal(true);
-              }}
-              className="hidden sm:inline-flex bg-[#f4f1ea] hover:bg-[#faedcd] text-[#1b4332] border border-[#d4a373]/60 font-bold px-2.5 py-1 rounded-lg transition-colors items-center gap-1 text-xs cursor-pointer"
-              title={t.ecoModalTitle}
-            >
-              <span>🎪</span>
-              <span className="hidden xl:inline">{t.moreApps}</span>
-              <span className="xl:hidden">{t.moreAppsShort}</span>
-            </button>
-
-            {!isPlusUnlocked && (
-              <button
-                onClick={() => setShowPlusModal(true)}
-                className="hidden sm:inline-flex bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-600 hover:to-yellow-500 text-stone-950 font-bold px-2.5 py-1 rounded-lg shadow-xs items-center gap-1 text-xs cursor-pointer"
-                title={t.plusModalTitle}
-              >
-                <Crown className="w-3.5 h-3.5 fill-stone-950" />
-                <span>{t.plusButton}</span>
-              </button>
-            )}
-
-            {nextCampsite && canAdvanceToNextCampsite && (
-              <button
-                type="button"
-                onClick={() => handleSwitchCampsite(nextCampsite.id)}
-                className="bg-gradient-to-r from-amber-400 via-yellow-400 to-emerald-500 hover:from-amber-500 hover:to-emerald-600 text-stone-950 font-extrabold px-2.5 sm:px-3 py-1 rounded-lg shadow-md border border-amber-300 transition-all flex items-center gap-1 text-xs cursor-pointer whitespace-nowrap shrink-0 animate-pulse"
-                title={`${t.nextCampsite} (${nextCampsite.name})`}
-              >
-                <span>🚀</span>
-                <span className="hidden md:inline">{t.nextCampsite}</span>
-                <span className="md:hidden">{t.nextCampsiteShort}</span>
-              </button>
-            )}
-
-            <button
-              onClick={handleNextDay}
-              className="bg-[#d4a373] hover:bg-[#bc6c25] text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg shadow-xs transition-all flex items-center gap-1 active:scale-95 text-xs cursor-pointer"
-              title={t.nextDay}
-            >
-              <span>{t.nextDay}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(v => !v)}
-              className="lg:hidden px-2 py-1 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 text-[#1b4332] font-bold text-xs flex items-center gap-1 cursor-pointer"
+              className="lg:hidden px-2 py-1 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 text-[#1b4332] font-bold text-xs flex items-center gap-1 cursor-pointer shrink-0"
               aria-label={t.mobileMenu}
               aria-expanded={isMobileMenuOpen}
             >
               {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
               <span>{t.mobileMenu}</span>
+            </button>
+          </div>
+
+          {/* Row 2 on mobile (< 640px), Inline Quick Actions on sm+: Install, More Apps, Plus, Next Campsite & Next Day */}
+          <div className="order-3 sm:order-2 lg:order-3 w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-1.5 pt-1.5 sm:pt-0 border-t border-stone-100 sm:border-t-0">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              {!isAppInstalled && (
+                <button
+                  type="button"
+                  onClick={handleInstallAppClick}
+                  className="inline-flex bg-[#e9f5ec] hover:bg-[#d8f3dc] text-[#1b4332] border border-[#52b788]/60 font-bold px-2 sm:px-2.5 py-1 rounded-lg shadow-2xs transition-colors items-center gap-1 text-[11px] sm:text-xs cursor-pointer whitespace-nowrap"
+                  title={t.installApp}
+                >
+                  <span>📲</span>
+                  <span className="hidden sm:inline">{t.installApp}</span>
+                  <span className="sm:hidden">{t.installAppShort}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setShowEcosystemModal(true);
+                }}
+                className="inline-flex bg-[#f4f1ea] hover:bg-[#faedcd] text-[#1b4332] border border-[#d4a373]/60 font-bold px-2 sm:px-2.5 py-1 rounded-lg transition-colors items-center gap-1 text-[11px] sm:text-xs cursor-pointer whitespace-nowrap"
+                title={t.ecoModalTitle}
+              >
+                <span>🎪</span>
+                <span className="hidden xl:inline">{t.moreApps}</span>
+                <span className="xl:hidden">{t.moreAppsShort}</span>
+              </button>
+
+              {!isPlusUnlocked && (
+                <button
+                  type="button"
+                  onClick={() => setShowPlusModal(true)}
+                  className="hidden sm:inline-flex bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-600 hover:to-yellow-500 text-stone-950 font-bold px-2.5 py-1 rounded-lg shadow-xs items-center gap-1 text-xs cursor-pointer whitespace-nowrap"
+                  title={t.plusModalTitle}
+                >
+                  <Crown className="w-3.5 h-3.5 fill-stone-950" />
+                  <span>{t.plusButton}</span>
+                </button>
+              )}
+
+              {nextCampsite && canAdvanceToNextCampsite && (
+                <button
+                  type="button"
+                  onClick={() => handleSwitchCampsite(nextCampsite.id)}
+                  className="bg-gradient-to-r from-amber-400 via-yellow-400 to-emerald-500 hover:from-amber-500 hover:to-emerald-600 text-stone-950 font-extrabold px-2 sm:px-3 py-1 rounded-lg shadow-md border border-amber-300 transition-all flex items-center gap-1 text-[11px] sm:text-xs cursor-pointer whitespace-nowrap animate-pulse"
+                  title={`${t.nextCampsite} (${nextCampsite.name})`}
+                >
+                  <span>🚀</span>
+                  <span className="hidden md:inline">{t.nextCampsite}</span>
+                  <span className="md:hidden">{t.nextCampsiteShort}</span>
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleNextDay}
+              className="ml-auto sm:ml-0 bg-[#d4a373] hover:bg-[#bc6c25] text-white font-bold px-2.5 sm:px-3 py-1 rounded-lg shadow-xs transition-all flex items-center gap-1 active:scale-95 text-xs cursor-pointer whitespace-nowrap shrink-0"
+              title={t.nextDay}
+            >
+              <span>{t.nextDay}</span>
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -3112,12 +3120,12 @@ export default function App() {
         )}
       </header>
 
-      {/* Slimmed Green Status Bar: Strictly 1 Compact Row (Dag/Säsong, Kassa, Betyg ONLY) */}
+      {/* Slimmed Green Status Bar: Responsive Wrap Safe (Dag/Säsong, Kassa, Betyg) */}
       <div className="bg-[#1b4332] text-white px-3 py-1.5 shadow-sm shrink-0">
-        <div className="max-w-7xl mx-auto flex items-center justify-between sm:justify-center sm:gap-10 text-xs sm:text-sm font-bold whitespace-nowrap tabular-nums">
-          <span>📅 {t.dayLabel} {day} · {t.seasonLabel} {season}</span>
-          <span>💰 {money.toLocaleString()} {t.moneyLabel}</span>
-          <span>⭐ {rating.toFixed(1)}</span>
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between sm:justify-center gap-x-3 gap-y-0.5 sm:gap-10 text-xs sm:text-sm font-bold tabular-nums">
+          <span className="whitespace-nowrap">📅 {t.dayLabel} {day} · {t.seasonLabel} {season}</span>
+          <span className="whitespace-nowrap">💰 {money.toLocaleString()} {t.moneyLabel}</span>
+          <span className="whitespace-nowrap">⭐ {rating.toFixed(1)}</span>
         </div>
       </div>
 
@@ -3150,7 +3158,7 @@ export default function App() {
 
             {/* Insufficient Funds Toast Warning */}
             {insufficientFundsWarning && (
-              <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[60] max-w-md w-[calc(100%-1.5rem)] bg-red-600 text-white px-3.5 py-2 rounded-xl shadow-xl border border-red-400 text-xs font-bold flex items-center justify-between gap-2 animate-fade-in">
+              <div className="fixed top-24 sm:top-14 left-1/2 -translate-x-1/2 z-[60] max-w-md w-[calc(100%-1.5rem)] bg-red-600 text-white px-3.5 py-2 rounded-xl shadow-xl border border-red-400 text-xs font-bold flex items-center justify-between gap-2 animate-fade-in">
                 <span>{insufficientFundsWarning}</span>
                 <button
                   type="button"
@@ -3216,12 +3224,105 @@ export default function App() {
       })()}
 
       {/* Main Content Area */}
-      <main className={`max-w-7xl mx-auto w-full p-2 sm:p-3 flex-1 min-h-0 flex flex-col gap-2 ${activeTab === 'camping' ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto'}`}>
+      <main className="max-w-7xl mx-auto w-full p-2 sm:p-3 pb-6 lg:pb-3 flex-1 min-h-0 flex flex-col gap-2.5 lg:overflow-y-auto">
+        {/* Quick Mobile/Tablet Navigation Tabs on Non-Map Screens */}
+        {activeTab !== 'camping' && (
+          <nav
+            aria-label="Mobilnavigering"
+            className="lg:hidden bg-white rounded-2xl shadow-xs border border-stone-200 p-2 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs"
+          >
+            <button
+              type="button"
+              onClick={() => navigateTab('camping')}
+              className="px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer bg-stone-100 text-[#2b3a32] hover:bg-stone-200"
+            >
+              <TreePine className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{t.tabPlots}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTab('map')}
+              className={`px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'map' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5 text-[#d4a373] shrink-0" />
+              <span className="truncate">{t.tabSwitchCampsite}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTab('reception')}
+              className={`px-2.5 py-2 rounded-xl font-semibold flex items-center justify-between gap-1 cursor-pointer ${
+                activeTab === 'reception' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 min-w-0">
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t.tabReception}</span>
+              </span>
+              {guests.length > 0 && <span className="bg-[#bc6c25] text-white text-[10px] px-1.5 rounded-full shrink-0">{guests.length}</span>}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTab('marketing')}
+              className={`px-2.5 py-2 rounded-xl font-semibold flex items-center justify-between gap-1 cursor-pointer ${
+                activeTab === 'marketing' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 min-w-0">
+                <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t.tabMarketing}</span>
+              </span>
+              {campaigns.length > 0 && <span className="bg-emerald-600 text-white text-[10px] px-1.5 rounded-full shrink-0">{campaigns.length}</span>}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTab('stats')}
+              className={`px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'stats' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+              }`}
+            >
+              <BarChart2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{t.tabStats}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTab('reviews')}
+              className={`px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'reviews' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{t.tabReviews} ({reviewsList.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTab('achievements')}
+              className={`px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'achievements' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{t.tabAchievements}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTab('help')}
+              className={`px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'help' ? 'bg-[#1b4332] text-white' : 'bg-stone-100 text-[#2b3a32]'
+              }`}
+            >
+              <Info className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{t.tabHelp}</span>
+            </button>
+          </nav>
+        )}
+
         {activeTab === 'camping' && (
-          <div className="w-full flex flex-col">
+          <div className="w-full flex flex-col gap-2.5">
             {/* Full-Screen Dynamic Camping Map */}
             <div className="w-full bg-white rounded-2xl shadow-sm border border-stone-200 p-2 sm:p-3 flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-1.5">
                 <div className="min-w-0 flex items-center gap-2">
                   <h2 className="text-sm sm:text-base font-bold text-[#1b4332] truncate">
                     {currentCampsite.name} ({currentCampsite.location})
@@ -3231,7 +3332,7 @@ export default function App() {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {nextCampsite && canAdvanceToNextCampsite && (
                     <button
                       onClick={() => handleSwitchCampsite(nextCampsite.id)}
@@ -3387,7 +3488,7 @@ export default function App() {
                 }`}
                 style={{
                   aspectRatio: `${activeGrid.cols} / ${activeGrid.rows}`,
-                  maxWidth: `calc((100dvh - ${isTerrainEditMode ? 245 : 145}px) * ${activeGrid.cols / activeGrid.rows})`
+                  maxWidth: `calc(max(220px, 100dvh - ${isTerrainEditMode ? 245 : 145}px) * ${activeGrid.cols / activeGrid.rows})`
                 }}
               >
                 {currentCampsite.backgroundImage && (
@@ -3987,7 +4088,7 @@ export default function App() {
                   })()}
                 </div>
 
-                {/* Fixed "Klipp gräs" button docked inside the bottom-right corner of the game map (cells behind are locked) */}
+                {/* Fixed "Klipp gräs" button docked inside the bottom-right corner of the game map on sm+ (mobile has full action button directly below the map) */}
                 <div
                   onMouseDown={(e) => e.stopPropagation()}
                   onMouseEnter={(e) => {
@@ -4000,7 +4101,7 @@ export default function App() {
                     width: `${(MOW_BUTTON_ZONE_COLS / activeGrid.cols) * 100}%`,
                     height: `${(MOW_BUTTON_ZONE_ROWS / activeGrid.rows) * 100}%`
                   }}
-                  className="absolute bottom-0 right-0 z-30 min-w-[132px] min-h-[34px] p-1 sm:p-1.5 flex items-end justify-end"
+                  className="hidden sm:flex absolute bottom-0 right-0 z-30 min-w-[132px] min-h-[34px] p-1 sm:p-1.5 items-end justify-end"
                 >
                   <button
                     type="button"
@@ -4019,44 +4120,8 @@ export default function App() {
               </div>
             </div>
 
-            {/* Floating Contextual Speech-Bubble Popover directly beside the clicked cell */}
-            {selectedPlot && !isTerrainEditMode && popoverRect && (() => {
-              const selectedTerrain: TerrainType = activeTerrain[selectedPlot.id] ?? 'grass';
-              const terrainInfo = TERRAIN_META[selectedTerrain];
-              const isBuilt = selectedPlot.type !== 'overgrown' && selectedPlot.type !== 'cleared';
-              const canBuildOnMap =
-                selectedTerrain === 'water' ||
-                selectedTerrain === 'beach' ||
-                (selectedTerrain === 'grass' && selectedPlot.type === 'cleared');
-              const occupant = guests.find(g => g.plotId === selectedPlot.id);
-              const upgradeInfo = isBuilt ? getUpgradeOption(selectedPlot.type, selectedTerrain) : null;
-              const clearCost = Math.round((currentCampsite.id === 3 ? 500 : currentCampsite.clearCost) * costFactor);
-
-              const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
-              const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
-              const popW = Math.min(312, vw - 16);
-              const cellCenterX = popoverRect.left + popoverRect.width / 2;
-              const bubbleLeft = Math.max(8, Math.min(vw - popW - 8, cellCenterX - popW / 2));
-              const arrowOffsetX = Math.max(18, Math.min(popW - 18, cellCenterX - bubbleLeft));
-
-              const spaceAbove = popoverRect.top - 12;
-              const spaceBelow = vh - popoverRect.bottom - 12;
-              const openAbove = spaceAbove >= 230 || spaceAbove > spaceBelow;
-
-              const bubbleStyle: React.CSSProperties = openAbove
-                ? {
-                    left: `${bubbleLeft}px`,
-                    width: `${popW}px`,
-                    bottom: `${Math.max(10, vh - popoverRect.top + 10)}px`,
-                    maxHeight: `${Math.max(160, spaceAbove)}px`
-                  }
-                : {
-                    left: `${bubbleLeft}px`,
-                    width: `${popW}px`,
-                    top: `${Math.min(vh - 180, popoverRect.bottom + 10)}px`,
-                    maxHeight: `${Math.max(160, spaceBelow)}px`
-                  };
-
+            {/* Plot Build Menu: Full Inline Panel directly below map on Mobile (< 640px) + Floating Speech-Bubble on sm+ */}
+            {(() => {
               const bInfo = (type: PlotType) => BUILDING_TRANSLATIONS[type]?.[language] || BUILDING_TRANSLATIONS[type].sv;
               const builtStatusLabels: Record<PlotType, { title: string; emoji: string; isRental: boolean; incomeDesc: string }> = {
                 overgrown: { title: bInfo('overgrown').name, emoji: '🌿', isRental: false, incomeDesc: '' },
@@ -4076,356 +4141,565 @@ export default function App() {
                 beachvolley: { title: bInfo('beachvolley').name, emoji: '🏐', isRental: false, incomeDesc: bInfo('beachvolley').incomeDesc }
               };
 
-              const currentInfo = builtStatusLabels[selectedPlot.type];
+              const renderSelectedPlotContent = () => {
+                if (!selectedPlot || isTerrainEditMode) return null;
+                const selectedTerrain: TerrainType = activeTerrain[selectedPlot.id] ?? 'grass';
+                const isBuilt = selectedPlot.type !== 'overgrown' && selectedPlot.type !== 'cleared';
+                const canBuildOnMap =
+                  selectedTerrain === 'water' ||
+                  selectedTerrain === 'beach' ||
+                  (selectedTerrain === 'grass' && selectedPlot.type === 'cleared');
+                const occupant = guests.find(g => g.plotId === selectedPlot.id);
+                const upgradeInfo = isBuilt ? getUpgradeOption(selectedPlot.type, selectedTerrain) : null;
+                const clearCost = Math.round((currentCampsite.id === 3 ? 500 : currentCampsite.clearCost) * costFactor);
+                const currentInfo = builtStatusLabels[selectedPlot.type];
+
+                return (
+                  <>
+                    {insufficientFundsWarning && (
+                      <div className="bg-red-50 border border-red-300 text-red-800 rounded-xl px-2.5 py-1.5 text-[11px] font-bold">
+                        {insufficientFundsWarning}
+                      </div>
+                    )}
+                    {/* Blocked Road / Forest */}
+                    {(selectedTerrain === 'road' || selectedTerrain === 'forest') && (
+                      <div className="bg-red-50 border border-red-200 rounded-xl p-2.5 text-xs text-red-800 font-medium">
+                        🚫 {t.cannotBuildHere}
+                      </div>
+                    )}
+
+                    {/* Step 1: Overgrown Grass -> Clear first, then immediately stay open for Step 2 */}
+                    {selectedPlot.type === 'overgrown' && selectedTerrain === 'grass' && (
+                      <div className="flex flex-col gap-2">
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-2 text-xs text-amber-900">
+                          🌿 {t.overgrownTitle}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleClearPlot(selectedPlot.id)}
+                          className="w-full bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-bold py-2.5 px-3 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                        >
+                          <span>{t.clearPlotBtn} ({clearCost.toLocaleString()} {t.moneyLabel})</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Step 2: Cleared / Buildable -> Compact list of buildings with per-site caps */}
+                    {!isBuilt && canBuildOnMap && (() => {
+                      const renderBuildButton = (cfg: {
+                        type: PlotType;
+                        emoji: string;
+                        label: string;
+                        desc: string;
+                        baseCost: number;
+                        activeStyle: string;
+                        isPlus?: boolean;
+                      }) => {
+                        const limit = getBuildingLimit(cfg.type);
+                        const count = getBuiltCount(cfg.type);
+                        const isMaxed = limit !== null && count >= limit;
+                        const isLockedPlus = Boolean(cfg.isPlus && !isPlusUnlocked);
+                        const price = Math.round(cfg.baseCost * costFactor);
+                        const countLabel =
+                          limit !== null
+                            ? `(${count}/${limit} ${limit === 1 ? 'byggd' : 'byggda'})`
+                            : `(Obegränsat · ${count} st)`;
+
+                        return (
+                          <button
+                            key={cfg.type}
+                            type="button"
+                            disabled={isMaxed}
+                            onClick={() => handleBuild(selectedPlot.id, cfg.type, cfg.baseCost)}
+                            className={`w-full border font-semibold py-2 px-2.5 rounded-xl flex items-center justify-between gap-2 text-xs transition-colors ${
+                              isMaxed
+                                ? 'bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed opacity-85'
+                                : isLockedPlus
+                                ? 'bg-stone-100 text-stone-500 border-stone-300 cursor-pointer'
+                                : `${cfg.activeStyle} cursor-pointer`
+                            }`}
+                          >
+                            <span className="flex items-center gap-1.5 text-left min-w-0">
+                              <span className={isMaxed ? 'grayscale opacity-70' : ''}>{cfg.emoji}</span>
+                              <span className="min-w-0">
+                                <span className="font-bold flex items-center gap-1 leading-tight flex-wrap">
+                                  <span>{cfg.label}</span>
+                                  {isLockedPlus && !isMaxed && <Lock className="w-3 h-3 shrink-0" />}
+                                  <span className={`text-[10px] font-semibold ${isMaxed ? 'text-stone-400' : 'text-stone-500'}`}>
+                                    {countLabel}
+                                  </span>
+                                </span>
+                                <span className={`text-[10px] block ${isMaxed ? 'text-stone-400' : 'text-stone-600'}`}>
+                                  {cfg.desc}
+                                </span>
+                              </span>
+                            </span>
+                            {isMaxed ? (
+                              <span className="font-bold bg-stone-200 text-stone-600 px-2 py-0.5 rounded-lg text-[10px] shrink-0 whitespace-nowrap">
+                                Max antal byggt ({count}/{limit})
+                              </span>
+                            ) : (
+                              <span className="font-mono font-bold bg-white px-2 py-0.5 rounded-lg text-[11px] shrink-0">
+                                {price} kr
+                              </span>
+                            )}
+                          </button>
+                        );
+                      };
+
+                      return (
+                        <div className="flex flex-col gap-1.5">
+                          <div className="text-[11px] font-semibold text-stone-500">
+                            {t.buildTitle}
+                          </div>
+
+                          {selectedTerrain === 'grass' && (
+                            <>
+                              {renderBuildButton({
+                                type: 'tent',
+                                emoji: '⛺',
+                                label: bInfo('tent').name,
+                                desc: bInfo('tent').desc,
+                                baseCost: 400,
+                                activeStyle: 'bg-[#d8f3dc] hover:bg-[#b7e4c7] text-[#1b4332] border-[#588157]'
+                              })}
+                              {renderBuildButton({
+                                type: 'rv',
+                                emoji: '🔌',
+                                label: bInfo('rv').name,
+                                desc: bInfo('rv').desc,
+                                baseCost: 900,
+                                activeStyle: 'bg-blue-50 hover:bg-blue-100 text-blue-900 border-blue-300'
+                              })}
+                              {renderBuildButton({
+                                type: 'vip',
+                                emoji: '✨',
+                                label: bInfo('vip').name,
+                                desc: bInfo('vip').desc,
+                                baseCost: 3000,
+                                activeStyle: 'bg-cyan-50 hover:bg-cyan-100 text-cyan-900 border-yellow-400',
+                                isPlus: true
+                              })}
+                              {renderBuildButton({
+                                type: 'service',
+                                emoji: '🚿',
+                                label: bInfo('service').name,
+                                desc: bInfo('service').desc,
+                                baseCost: 1500,
+                                activeStyle: 'bg-purple-50 hover:bg-purple-100 text-purple-900 border-purple-300'
+                              })}
+                            </>
+                          )}
+
+                          {(selectedTerrain === 'grass' || selectedTerrain === 'beach') &&
+                            renderBuildButton({
+                              type: 'kiosk',
+                              emoji: '🍦',
+                              label: bInfo('kiosk').name,
+                              desc: bInfo('kiosk').desc,
+                              baseCost: 1200,
+                              activeStyle: 'bg-pink-50 hover:bg-pink-100 text-pink-900 border-pink-300'
+                            })}
+
+                          {selectedTerrain === 'beach' &&
+                            renderBuildButton({
+                              type: 'beachvolley',
+                              emoji: '🏐',
+                              label: bInfo('beachvolley').name,
+                              desc: bInfo('beachvolley').desc,
+                              baseCost: 1800,
+                              activeStyle: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                            })}
+
+                          {selectedTerrain === 'water' && (
+                            <>
+                              {renderBuildButton({
+                                type: 'pier',
+                                emoji: '🪵',
+                                label: bInfo('pier').name,
+                                desc: bInfo('pier').desc,
+                                baseCost: 800,
+                                activeStyle: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                              })}
+                              {renderBuildButton({
+                                type: 'canoe',
+                                emoji: '🛶',
+                                label: bInfo('canoe').name,
+                                desc: bInfo('canoe').desc,
+                                baseCost: 1400,
+                                activeStyle: 'bg-sky-50 hover:bg-sky-100 text-sky-900 border-sky-300'
+                              })}
+                            </>
+                          )}
+
+                          {(selectedTerrain === 'water' || (!activeHasWater && selectedTerrain === 'grass')) &&
+                            renderBuildButton({
+                              type: 'sauna',
+                              emoji: '🔥',
+                              label: bInfo('sauna').name,
+                              desc: bInfo('sauna').desc,
+                              baseCost: 3500,
+                              activeStyle: 'bg-orange-50 hover:bg-orange-100 text-orange-900 border-orange-300'
+                            })}
+
+                          {(selectedTerrain === 'grass' || selectedTerrain === 'beach') &&
+                            renderBuildButton({
+                              type: 'golf',
+                              emoji: '⛳',
+                              label: bInfo('golf').name,
+                              desc: bInfo('golf').desc,
+                              baseCost: 5000,
+                              activeStyle: 'bg-green-50 hover:bg-green-100 text-green-900 border-green-300'
+                            })}
+
+                          {selectedTerrain === 'grass' && (
+                            <>
+                              {renderBuildButton({
+                                type: 'restaurant',
+                                emoji: '🍽️',
+                                label: bInfo('restaurant').name,
+                                desc: bInfo('restaurant').desc,
+                                baseCost: 8500,
+                                activeStyle: 'bg-red-50 hover:bg-red-100 text-red-900 border-red-300'
+                              })}
+                              {renderBuildButton({
+                                type: 'shellfish',
+                                emoji: '🦞',
+                                label: bInfo('shellfish').name,
+                                desc: bInfo('shellfish').desc,
+                                baseCost: 9500,
+                                activeStyle: 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-yellow-400',
+                                isPlus: true
+                              })}
+                              {renderBuildButton({
+                                type: 'spa',
+                                emoji: '♨️',
+                                label: bInfo('spa').name,
+                                desc: bInfo('spa').desc,
+                                baseCost: 12000,
+                                activeStyle: 'bg-teal-50 hover:bg-teal-100 text-teal-950 border-yellow-400',
+                                isPlus: true
+                              })}
+                            </>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* Step 3: Already Built -> Status, Upgrade & Demolish */}
+                    {isBuilt && (() => {
+                      const upgradeLimit = upgradeInfo ? getBuildingLimit(upgradeInfo.targetType) : null;
+                      const upgradeCount = upgradeInfo ? getBuiltCount(upgradeInfo.targetType) : 0;
+                      const isUpgradeMaxed = upgradeLimit !== null && upgradeCount >= upgradeLimit;
+
+                      return (
+                        <div className="flex flex-col gap-2">
+                          <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-xs flex flex-col gap-1">
+                            <div className="flex items-center justify-between font-bold text-[#1b4332]">
+                              <span>{currentInfo.emoji} {currentInfo.title}</span>
+                              <span className="text-[11px] font-semibold text-emerald-700">{currentInfo.incomeDesc}</span>
+                            </div>
+
+                            {currentInfo.isRental && (
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="text-stone-500">Status:</span>
+                                {occupant ? (
+                                  <span className="font-bold text-amber-700">
+                                    Uthyrd · {occupant.name} ({occupant.nightsLeft} nätter)
+                                  </span>
+                                ) : (
+                                  <span className="font-semibold text-emerald-700">Ledig</span>
+                                )}
+                              </div>
+                            )}
+
+                            {selectedTerrain === 'grass' && (
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="text-stone-500">Skick (gräs):</span>
+                                <span className={`font-semibold ${selectedPlot.grassLevel > 60 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                                  {selectedPlot.grassLevel > 60
+                                    ? `Behöver klippas (${selectedPlot.grassLevel}%)`
+                                    : `Fint (${100 - selectedPlot.grassLevel}%)`}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            {upgradeInfo && (
+                              <button
+                                type="button"
+                                disabled={isUpgradeMaxed}
+                                onClick={() => handleUpgradePlot(selectedPlot.id)}
+                                className={`flex-1 font-bold py-2 px-2.5 rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1 ${
+                                  isUpgradeMaxed
+                                    ? 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'
+                                    : 'bg-[#2d6a4f] hover:bg-[#1b4332] text-white shadow-xs cursor-pointer'
+                                }`}
+                              >
+                                {isUpgradeMaxed ? (
+                                  <span>Max ({upgradeCount}/{upgradeLimit})</span>
+                                ) : (
+                                  <span>⬆️ {t.upgradeTitle} ({Math.round(upgradeInfo.baseCost * costFactor)} {t.moneyLabel})</span>
+                                )}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleDemolish(selectedPlot.id)}
+                              className={`${upgradeInfo ? 'px-3' : 'w-full'} bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold py-2 rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1 cursor-pointer`}
+                            >
+                              <span>🗑 {t.demolishBtn}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </>
+                );
+              };
+
+              const selectedTerrain: TerrainType | null = selectedPlot ? (activeTerrain[selectedPlot.id] ?? 'grass') : null;
+              const terrainInfo = selectedTerrain ? TERRAIN_META[selectedTerrain] : null;
+
+              const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+              const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+              const popW = Math.min(312, vw - 16);
+              const cellCenterX = popoverRect ? popoverRect.left + popoverRect.width / 2 : vw / 2;
+              const bubbleLeft = Math.max(8, Math.min(vw - popW - 8, cellCenterX - popW / 2));
+              const arrowOffsetX = Math.max(18, Math.min(popW - 18, cellCenterX - bubbleLeft));
+              const spaceAbove = popoverRect ? popoverRect.top - 12 : 240;
+              const spaceBelow = popoverRect ? vh - popoverRect.bottom - 12 : 240;
+              const openAbove = spaceAbove >= 230 || spaceAbove > spaceBelow;
+              const bubbleStyle: React.CSSProperties | undefined = popoverRect
+                ? openAbove
+                  ? {
+                      left: `${bubbleLeft}px`,
+                      width: `${popW}px`,
+                      bottom: `${Math.max(10, vh - popoverRect.top + 10)}px`,
+                      maxHeight: `${Math.max(160, spaceAbove)}px`
+                    }
+                  : {
+                      left: `${bubbleLeft}px`,
+                      width: `${popW}px`,
+                      top: `${Math.min(vh - 180, popoverRect.bottom + 10)}px`,
+                      maxHeight: `${Math.max(160, spaceBelow)}px`
+                    }
+                : undefined;
 
               return (
                 <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setSelectedPlotId(null)}
-                    aria-hidden="true"
-                  />
-                  <div
-                    role="dialog"
-                    aria-label={`${t.plotNumber} #${selectedPlot.id + 1}`}
-                    onClick={(e) => e.stopPropagation()}
-                    style={bubbleStyle}
-                    className="fixed z-50 bg-white rounded-2xl shadow-2xl border-2 border-[#1b4332]/30 p-3 flex flex-col gap-2 animate-fade-in"
-                  >
-                    {/* Pointing Arrow */}
-                    <span
-                      style={{ left: `${arrowOffsetX}px`, transform: 'translateX(-50%) rotate(45deg)' }}
-                      className={`absolute w-3.5 h-3.5 bg-white pointer-events-none ${
-                        openAbove
-                          ? '-bottom-[8px] border-r-2 border-b-2 border-[#1b4332]/30'
-                          : '-top-[8px] border-l-2 border-t-2 border-[#1b4332]/30'
-                      }`}
-                    />
-
-                    {/* Bubble Header */}
-                    <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-1.5 shrink-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-sm">{terrainInfo.emoji}</span>
-                        <span className="font-extrabold text-xs text-[#1b4332] truncate">
-                          {t.plotNumber} #{selectedPlot.id + 1} · {getTerrainLabel(selectedTerrain)}
-                        </span>
-                        <span className="text-[10px] font-mono text-stone-400">
-                          R{Math.floor(selectedPlot.id / activeGrid.cols) + 1}:K{(selectedPlot.id % activeGrid.cols) + 1}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPlotId(null)}
-                        className="w-6 h-6 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 flex items-center justify-center text-xs font-bold cursor-pointer shrink-0"
-                        aria-label={t.closeBtn}
+                  {/* Mobile (< 640px) Inline Build Menu, Action Buttons & Navigation Tabs directly below the map */}
+                  <div className="sm:hidden flex flex-col gap-2.5">
+                    {/* Inline Build Menu Card */}
+                    {selectedPlot && !isTerrainEditMode && selectedTerrain && terrainInfo ? (
+                      <section
+                        aria-label={`${t.plotNumber} #${selectedPlot.id + 1}`}
+                        className="bg-white rounded-2xl shadow-sm border-2 border-[#1b4332]/30 p-3 flex flex-col gap-2.5"
                       >
-                        ✕
-                      </button>
-                    </div>
-
-                    {/* Bubble Content Body (scrollable if tall on small viewports) */}
-                    <div className="overflow-y-auto pr-0.5 flex flex-col gap-2">
-                      {insufficientFundsWarning && (
-                        <div className="bg-red-50 border border-red-300 text-red-800 rounded-xl px-2.5 py-1.5 text-[11px] font-bold">
-                          {insufficientFundsWarning}
-                        </div>
-                      )}
-                      {/* Blocked Road / Forest */}
-                      {(selectedTerrain === 'road' || selectedTerrain === 'forest') && (
-                        <div className="bg-red-50 border border-red-200 rounded-xl p-2.5 text-xs text-red-800 font-medium">
-                          🚫 {t.cannotBuildHere}
-                        </div>
-                      )}
-
-                      {/* Step 1: Overgrown Grass -> Clear first, then immediately stay open for Step 2 */}
-                      {selectedPlot.type === 'overgrown' && selectedTerrain === 'grass' && (
-                        <div className="flex flex-col gap-2">
-                          <div className="bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-2 text-xs text-amber-900">
-                            🌿 {t.overgrownTitle}
+                        <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-base">{terrainInfo.emoji}</span>
+                            <span className="font-extrabold text-xs text-[#1b4332] truncate">
+                              {t.plotNumber} #{selectedPlot.id + 1} · {getTerrainLabel(selectedTerrain)}
+                            </span>
+                            <span className="text-[10px] font-mono text-stone-400 shrink-0">
+                              R{Math.floor(selectedPlot.id / activeGrid.cols) + 1}:K{(selectedPlot.id % activeGrid.cols) + 1}
+                            </span>
                           </div>
                           <button
                             type="button"
-                            onClick={() => handleClearPlot(selectedPlot.id)}
-                            className="w-full bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-bold py-2.5 px-3 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                            onClick={() => setSelectedPlotId(null)}
+                            className="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center text-xs font-bold cursor-pointer shrink-0"
+                            aria-label={t.closeBtn}
                           >
-                            <span>{t.clearPlotBtn} ({clearCost.toLocaleString()} {t.moneyLabel})</span>
+                            ✕
                           </button>
                         </div>
+                        <div className="flex flex-col gap-2">
+                          {renderSelectedPlotContent()}
+                        </div>
+                      </section>
+                    ) : !isTerrainEditMode ? (
+                      <section className="bg-white rounded-2xl shadow-xs border border-stone-200 p-3 flex flex-col gap-2">
+                        <div className="flex items-center gap-2 text-xs font-bold text-[#1b4332]">
+                          <span>👆</span>
+                          <span>{t.clickToBuildHint}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone-600">
+                          <span>🟩 {t.grassLabel}</span>
+                          <span>🏖️ {t.beachLabel}</span>
+                          <span>🌊 {t.waterLabel}</span>
+                          <span>🛣️ {t.roadLabel}</span>
+                          <span>🌲 {t.forestLabel}</span>
+                        </div>
+                      </section>
+                    ) : null}
+
+                    {/* Mobile Quick Action Buttons directly under map & build menu */}
+                    <div className="bg-white rounded-2xl shadow-xs border border-stone-200 p-2.5 flex flex-col gap-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={handleMowGrass}
+                          disabled={isMowingAnimation}
+                          className="bg-[#3a5a40] hover:bg-[#1b4332] active:scale-[0.98] disabled:opacity-70 text-white font-bold px-3 py-2.5 rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                        >
+                          <Scissors className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">🚜 {t.mowGrassButton} ({Math.round(50 * costFactor)} {t.moneyLabel})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleNextDay}
+                          className="bg-[#d4a373] hover:bg-[#bc6c25] active:scale-[0.98] text-white font-bold px-3 py-2.5 rounded-xl shadow-xs flex items-center justify-center gap-1 text-xs cursor-pointer"
+                        >
+                          <span>{t.nextDay}</span>
+                          <ChevronRight className="w-4 h-4 shrink-0" />
+                        </button>
+                      </div>
+
+                      {nextCampsite && canAdvanceToNextCampsite && (
+                        <button
+                          type="button"
+                          onClick={() => handleSwitchCampsite(nextCampsite.id)}
+                          className="w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-emerald-500 hover:from-amber-500 hover:to-emerald-600 text-stone-950 font-extrabold px-3 py-2.5 rounded-xl shadow-sm border border-amber-300 flex items-center justify-center gap-1.5 text-xs cursor-pointer animate-pulse"
+                        >
+                          <span>🚀 {t.nextCampsite} ({nextCampsite.name})</span>
+                        </button>
                       )}
-
-                      {/* Step 2: Cleared / Buildable -> Compact list of buildings with per-site caps */}
-                      {!isBuilt && canBuildOnMap && (() => {
-                        const renderBuildButton = (cfg: {
-                          type: PlotType;
-                          emoji: string;
-                          label: string;
-                          desc: string;
-                          baseCost: number;
-                          activeStyle: string;
-                          isPlus?: boolean;
-                        }) => {
-                          const limit = getBuildingLimit(cfg.type);
-                          const count = getBuiltCount(cfg.type);
-                          const isMaxed = limit !== null && count >= limit;
-                          const isLockedPlus = Boolean(cfg.isPlus && !isPlusUnlocked);
-                          const price = Math.round(cfg.baseCost * costFactor);
-                          const countLabel =
-                            limit !== null
-                              ? `(${count}/${limit} ${limit === 1 ? 'byggd' : 'byggda'})`
-                              : `(Obegränsat · ${count} st)`;
-
-                          return (
-                            <button
-                              key={cfg.type}
-                              type="button"
-                              disabled={isMaxed}
-                              onClick={() => handleBuild(selectedPlot.id, cfg.type, cfg.baseCost)}
-                              className={`w-full border font-semibold py-1.5 px-2.5 rounded-xl flex items-center justify-between gap-2 text-xs transition-colors ${
-                                isMaxed
-                                  ? 'bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed opacity-85'
-                                  : isLockedPlus
-                                  ? 'bg-stone-100 text-stone-500 border-stone-300 cursor-pointer'
-                                  : `${cfg.activeStyle} cursor-pointer`
-                              }`}
-                            >
-                              <span className="flex items-center gap-1.5 text-left min-w-0">
-                                <span className={isMaxed ? 'grayscale opacity-70' : ''}>{cfg.emoji}</span>
-                                <span className="min-w-0">
-                                  <span className="font-bold flex items-center gap-1 leading-tight flex-wrap">
-                                    <span>{cfg.label}</span>
-                                    {isLockedPlus && !isMaxed && <Lock className="w-3 h-3 shrink-0" />}
-                                    <span className={`text-[10px] font-semibold ${isMaxed ? 'text-stone-400' : 'text-stone-500'}`}>
-                                      {countLabel}
-                                    </span>
-                                  </span>
-                                  <span className={`text-[10px] block ${isMaxed ? 'text-stone-400' : 'text-stone-600'}`}>
-                                    {cfg.desc}
-                                  </span>
-                                </span>
-                              </span>
-                              {isMaxed ? (
-                                <span className="font-bold bg-stone-200 text-stone-600 px-2 py-0.5 rounded-lg text-[10px] shrink-0 whitespace-nowrap">
-                                  Max antal byggt ({count}/{limit})
-                                </span>
-                              ) : (
-                                <span className="font-mono font-bold bg-white px-2 py-0.5 rounded-lg text-[11px] shrink-0">
-                                  {price} kr
-                                </span>
-                              )}
-                            </button>
-                          );
-                        };
-
-                        return (
-                          <div className="flex flex-col gap-1.5">
-                            <div className="text-[11px] font-semibold text-stone-500">
-                              {t.buildTitle}
-                            </div>
-
-                            {selectedTerrain === 'grass' && (
-                              <>
-                                {renderBuildButton({
-                                  type: 'tent',
-                                  emoji: '⛺',
-                                  label: bInfo('tent').name,
-                                  desc: bInfo('tent').desc,
-                                  baseCost: 400,
-                                  activeStyle: 'bg-[#d8f3dc] hover:bg-[#b7e4c7] text-[#1b4332] border-[#588157]'
-                                })}
-                                {renderBuildButton({
-                                  type: 'rv',
-                                  emoji: '🔌',
-                                  label: bInfo('rv').name,
-                                  desc: bInfo('rv').desc,
-                                  baseCost: 900,
-                                  activeStyle: 'bg-blue-50 hover:bg-blue-100 text-blue-900 border-blue-300'
-                                })}
-                                {renderBuildButton({
-                                  type: 'vip',
-                                  emoji: '✨',
-                                  label: bInfo('vip').name,
-                                  desc: bInfo('vip').desc,
-                                  baseCost: 3000,
-                                  activeStyle: 'bg-cyan-50 hover:bg-cyan-100 text-cyan-900 border-yellow-400',
-                                  isPlus: true
-                                })}
-                                {renderBuildButton({
-                                  type: 'service',
-                                  emoji: '🚿',
-                                  label: bInfo('service').name,
-                                  desc: bInfo('service').desc,
-                                  baseCost: 1500,
-                                  activeStyle: 'bg-purple-50 hover:bg-purple-100 text-purple-900 border-purple-300'
-                                })}
-                              </>
-                            )}
-
-                            {(selectedTerrain === 'grass' || selectedTerrain === 'beach') &&
-                              renderBuildButton({
-                                type: 'kiosk',
-                                emoji: '🍦',
-                                label: bInfo('kiosk').name,
-                                desc: bInfo('kiosk').desc,
-                                baseCost: 1200,
-                                activeStyle: 'bg-pink-50 hover:bg-pink-100 text-pink-900 border-pink-300'
-                              })}
-
-                            {selectedTerrain === 'beach' &&
-                              renderBuildButton({
-                                type: 'beachvolley',
-                                emoji: '🏐',
-                                label: bInfo('beachvolley').name,
-                                desc: bInfo('beachvolley').desc,
-                                baseCost: 1800,
-                                activeStyle: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
-                              })}
-
-                            {selectedTerrain === 'water' && (
-                              <>
-                                {renderBuildButton({
-                                  type: 'pier',
-                                  emoji: '🪵',
-                                  label: bInfo('pier').name,
-                                  desc: bInfo('pier').desc,
-                                  baseCost: 800,
-                                  activeStyle: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
-                                })}
-                                {renderBuildButton({
-                                  type: 'canoe',
-                                  emoji: '🛶',
-                                  label: bInfo('canoe').name,
-                                  desc: bInfo('canoe').desc,
-                                  baseCost: 1400,
-                                  activeStyle: 'bg-sky-50 hover:bg-sky-100 text-sky-900 border-sky-300'
-                                })}
-                              </>
-                            )}
-
-                            {(selectedTerrain === 'water' || (!activeHasWater && selectedTerrain === 'grass')) &&
-                              renderBuildButton({
-                                type: 'sauna',
-                                emoji: '🔥',
-                                label: bInfo('sauna').name,
-                                desc: bInfo('sauna').desc,
-                                baseCost: 3500,
-                                activeStyle: 'bg-orange-50 hover:bg-orange-100 text-orange-900 border-orange-300'
-                              })}
-
-                            {(selectedTerrain === 'grass' || selectedTerrain === 'beach') &&
-                              renderBuildButton({
-                                type: 'golf',
-                                emoji: '⛳',
-                                label: bInfo('golf').name,
-                                desc: bInfo('golf').desc,
-                                baseCost: 5000,
-                                activeStyle: 'bg-green-50 hover:bg-green-100 text-green-900 border-green-300'
-                              })}
-
-                            {selectedTerrain === 'grass' && (
-                              <>
-                                {renderBuildButton({
-                                  type: 'restaurant',
-                                  emoji: '🍽️',
-                                  label: bInfo('restaurant').name,
-                                  desc: bInfo('restaurant').desc,
-                                  baseCost: 8500,
-                                  activeStyle: 'bg-red-50 hover:bg-red-100 text-red-900 border-red-300'
-                                })}
-                                {renderBuildButton({
-                                  type: 'shellfish',
-                                  emoji: '🦞',
-                                  label: bInfo('shellfish').name,
-                                  desc: bInfo('shellfish').desc,
-                                  baseCost: 9500,
-                                  activeStyle: 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-yellow-400',
-                                  isPlus: true
-                                })}
-                                {renderBuildButton({
-                                  type: 'spa',
-                                  emoji: '♨️',
-                                  label: bInfo('spa').name,
-                                  desc: bInfo('spa').desc,
-                                  baseCost: 12000,
-                                  activeStyle: 'bg-teal-50 hover:bg-teal-100 text-teal-950 border-yellow-400',
-                                  isPlus: true
-                                })}
-                              </>
-                            )}
-                          </div>
-                        );
-                      })()}
-
-                      {/* Step 3: Already Built -> Status, Upgrade & Demolish */}
-                      {isBuilt && (() => {
-                        const upgradeLimit = upgradeInfo ? getBuildingLimit(upgradeInfo.targetType) : null;
-                        const upgradeCount = upgradeInfo ? getBuiltCount(upgradeInfo.targetType) : 0;
-                        const isUpgradeMaxed = upgradeLimit !== null && upgradeCount >= upgradeLimit;
-
-                        return (
-                          <div className="flex flex-col gap-2">
-                            <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-xs flex flex-col gap-1">
-                              <div className="flex items-center justify-between font-bold text-[#1b4332]">
-                                <span>{currentInfo.emoji} {currentInfo.title}</span>
-                                <span className="text-[11px] font-semibold text-emerald-700">{currentInfo.incomeDesc}</span>
-                              </div>
-
-                              {currentInfo.isRental && (
-                                <div className="flex items-center justify-between text-[11px]">
-                                  <span className="text-stone-500">Status:</span>
-                                  {occupant ? (
-                                    <span className="font-bold text-amber-700">
-                                      Uthyrd · {occupant.name} ({occupant.nightsLeft} nätter)
-                                    </span>
-                                  ) : (
-                                    <span className="font-semibold text-emerald-700">Ledig</span>
-                                  )}
-                                </div>
-                              )}
-
-                              {selectedTerrain === 'grass' && (
-                                <div className="flex items-center justify-between text-[11px]">
-                                  <span className="text-stone-500">Skick (gräs):</span>
-                                  <span className={`font-semibold ${selectedPlot.grassLevel > 60 ? 'text-amber-600' : 'text-emerald-600'}`}>
-                                    {selectedPlot.grassLevel > 60
-                                      ? `Behöver klippas (${selectedPlot.grassLevel}%)`
-                                      : `Fint (${100 - selectedPlot.grassLevel}%)`}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-1.5">
-                              {upgradeInfo && (
-                                <button
-                                  type="button"
-                                  disabled={isUpgradeMaxed}
-                                  onClick={() => handleUpgradePlot(selectedPlot.id)}
-                                  className={`flex-1 font-bold py-2 px-2.5 rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1 ${
-                                    isUpgradeMaxed
-                                      ? 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'
-                                      : 'bg-[#2d6a4f] hover:bg-[#1b4332] text-white shadow-xs cursor-pointer'
-                                  }`}
-                                >
-                                  {isUpgradeMaxed ? (
-                                    <span>Max ({upgradeCount}/{upgradeLimit})</span>
-                                  ) : (
-                                    <span>⬆️ {t.upgradeTitle} ({Math.round(upgradeInfo.baseCost * costFactor)} {t.moneyLabel})</span>
-                                  )}
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleDemolish(selectedPlot.id)}
-                                className={`${upgradeInfo ? 'px-3' : 'w-full'} bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold py-2 rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1 cursor-pointer`}
-                              >
-                                <span>🗑 {t.demolishBtn}</span>
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })()}
                     </div>
                   </div>
+
+                  {/* Mobile & Tablet Navigation Tabs directly below map & build controls (< lg) */}
+                  <nav
+                    aria-label="Campingflikar"
+                    className="lg:hidden bg-white rounded-2xl shadow-xs border border-stone-200 p-2 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => navigateTab('camping')}
+                      className="px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer bg-[#1b4332] text-white"
+                    >
+                      <TreePine className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{t.tabPlots}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateTab('map')}
+                      className="px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer bg-stone-100 text-[#2b3a32] hover:bg-stone-200"
+                    >
+                      <Compass className="w-3.5 h-3.5 text-[#bc6c25] shrink-0" />
+                      <span className="truncate">{t.tabSwitchCampsite}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateTab('reception')}
+                      className="px-2.5 py-2 rounded-xl font-semibold flex items-center justify-between gap-1 cursor-pointer bg-stone-100 text-[#2b3a32] hover:bg-stone-200"
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <Users className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{t.tabReception}</span>
+                      </span>
+                      {guests.length > 0 && <span className="bg-[#bc6c25] text-white text-[10px] px-1.5 rounded-full shrink-0">{guests.length}</span>}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateTab('marketing')}
+                      className="px-2.5 py-2 rounded-xl font-semibold flex items-center justify-between gap-1 cursor-pointer bg-stone-100 text-[#2b3a32] hover:bg-stone-200"
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{t.tabMarketing}</span>
+                      </span>
+                      {campaigns.length > 0 && <span className="bg-emerald-600 text-white text-[10px] px-1.5 rounded-full shrink-0">{campaigns.length}</span>}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateTab('stats')}
+                      className="px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer bg-stone-100 text-[#2b3a32] hover:bg-stone-200"
+                    >
+                      <BarChart2 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{t.tabStats}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateTab('reviews')}
+                      className="px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer bg-stone-100 text-[#2b3a32] hover:bg-stone-200"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{t.tabReviews} ({reviewsList.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateTab('achievements')}
+                      className="px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer bg-stone-100 text-[#2b3a32] hover:bg-stone-200"
+                    >
+                      <Award className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{t.tabAchievements}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateTab('help')}
+                      className="px-2.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 cursor-pointer bg-stone-100 text-[#2b3a32] hover:bg-stone-200"
+                    >
+                      <Info className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{t.tabHelp}</span>
+                    </button>
+                  </nav>
+
+                  {/* Tablet / Desktop (sm+) Floating Contextual Speech-Bubble Popover directly beside clicked cell */}
+                  {selectedPlot && !isTerrainEditMode && popoverRect && selectedTerrain && terrainInfo && bubbleStyle && (
+                    <>
+                      <div
+                        className="hidden sm:block fixed inset-0 z-40"
+                        onClick={() => setSelectedPlotId(null)}
+                        aria-hidden="true"
+                      />
+                      <div
+                        role="dialog"
+                        aria-label={`${t.plotNumber} #${selectedPlot.id + 1}`}
+                        onClick={(e) => e.stopPropagation()}
+                        style={bubbleStyle}
+                        className="hidden sm:flex fixed z-50 bg-white rounded-2xl shadow-2xl border-2 border-[#1b4332]/30 p-3 flex-col gap-2 animate-fade-in"
+                      >
+                        {/* Pointing Arrow */}
+                        <span
+                          style={{ left: `${arrowOffsetX}px`, transform: 'translateX(-50%) rotate(45deg)' }}
+                          className={`absolute w-3.5 h-3.5 bg-white pointer-events-none ${
+                            openAbove
+                              ? '-bottom-[8px] border-r-2 border-b-2 border-[#1b4332]/30'
+                              : '-top-[8px] border-l-2 border-t-2 border-[#1b4332]/30'
+                          }`}
+                        />
+
+                        {/* Bubble Header */}
+                        <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-1.5 shrink-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-sm">{terrainInfo.emoji}</span>
+                            <span className="font-extrabold text-xs text-[#1b4332] truncate">
+                              {t.plotNumber} #{selectedPlot.id + 1} · {getTerrainLabel(selectedTerrain)}
+                            </span>
+                            <span className="text-[10px] font-mono text-stone-400">
+                              R{Math.floor(selectedPlot.id / activeGrid.cols) + 1}:K{(selectedPlot.id % activeGrid.cols) + 1}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPlotId(null)}
+                            className="w-6 h-6 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 flex items-center justify-center text-xs font-bold cursor-pointer shrink-0"
+                            aria-label={t.closeBtn}
+                          >
+                            ✕
+                          </button>
+                        </div>
+
+                        {/* Bubble Content Body (scrollable if tall on small viewports) */}
+                        <div className="overflow-y-auto pr-0.5 flex flex-col gap-2">
+                          {renderSelectedPlotContent()}
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </>
               );
             })()}
