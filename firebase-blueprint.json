@@ -25,6 +25,49 @@
         }
       },
       "required": ["uid", "isPlus", "updatedAt"]
+    },
+    "PlusGrant": {
+      "title": "PlusGrant",
+      "description": "Admin-managed Plus membership grant keyed by deterministic hash of a user's lowercase email.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Lowercase email address granted Campingchefen Plus access."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional admin note describing the granted user."
+        },
+        "grantedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the admin who created the grant."
+        },
+        "grantedByEmail": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Lowercase email of the admin who created the grant."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the Plus grant is currently active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the grant was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["email", "grantedByUid", "grantedByEmail", "active", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -33,6 +76,12 @@
         "$ref": "#/entities/UserProfile"
       },
       "description": "Private user profile document accessible only by its owner."
+    },
+    "/plusGrants/{grantId}": {
+      "schema": {
+        "$ref": "#/entities/PlusGrant"
+      },
+      "description": "Admin-managed Plus grants; admin has full CRUD, verified Google users can only query their own email grant."
     }
   }
 }

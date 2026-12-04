@@ -26,14 +26,51 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'jerker70@gmail.com';
+    }
+
+    function emailGrantId(emailLower) {
+      return hashing.sha256(emailLower.toUtf8()).toHexString().lower();
+    }
+
+    function isOwnPlusGrantId(grantId) {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && grantId == emailGrantId(request.auth.token.email.lower());
+    }
+
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'isPlus', 'updatedAt'])
         && data.keys().hasOnly(['uid', 'displayName', 'isPlus', 'updatedAt'])
         && data.uid is string
+        && data.uid.size() <= 128
         && data.uid == userId
         && data.isPlus is bool
         && data.updatedAt == request.time
         && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100));
+    }
+
+    function isValidPlusGrant(data) {
+      return data.keys().hasAll(['email', 'grantedByUid', 'grantedByEmail', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'note', 'grantedByUid', 'grantedByEmail', 'active', 'createdAt', 'updatedAt'])
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 120
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.email == data.email.lower()
+        && (!('note' in data) || (data.note is string && data.note.size() <= 120))
+        && data.grantedByUid is string
+        && data.grantedByUid.size() <= 128
+        && data.grantedByUid == request.auth.uid
+        && data.grantedByEmail is string
+        && data.grantedByEmail.size() <= 120
+        && data.grantedByEmail == request.auth.token.email.lower()
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
     }
 
     match /users/{userId} {
@@ -48,6 +85,27 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'isPlus', 'updatedAt']);
       allow delete: if false;
+    }
+
+    match /plusGrants/{grantId} {
+      allow get: if isSignedIn()
+        && isValidId(grantId)
+        && (isAdmin() || isOwnPlusGrantId(grantId));
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(grantId)
+        && isValidPlusGrant(incoming())
+        && grantId == emailGrantId(incoming().email)
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(grantId)
+        && isValidPlusGrant(incoming())
+        && incoming().email == existing().email
+        && incoming().grantedByUid == existing().grantedByUid
+        && incoming().grantedByEmail == existing().grantedByEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'note', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(grantId);
     }
   }
 }

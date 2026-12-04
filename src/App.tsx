@@ -5,7 +5,21 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User as FirebaseAuthUser } from 'firebase/auth';
-import { auth, googleProvider } from './firebase';
+import {
+  auth,
+  googleProvider,
+  checkUserPlusGrant,
+  subscribeOwnPlusGrant,
+  subscribePlusGrants,
+  grantPlusToEmail,
+  togglePlusGrantActive,
+  revokePlusGrant,
+  isValidGrantEmail,
+  normalizeGrantEmail,
+  PLUS_GRANT_EMAIL_MAX_LENGTH,
+  PLUS_GRANT_NOTE_MAX_LENGTH,
+  type PlusGrantRecord
+} from './firebase';
 import {
   Language,
   LANGUAGES,
@@ -984,6 +998,16 @@ export default function App() {
   const isAdmin = Boolean(user && user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL);
   const [showAdminModal, setShowAdminModal] = useState<boolean>(false);
   const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
+  const [plusUnlockedByGoogleGrant, setPlusUnlockedByGoogleGrant] = useState<boolean>(false);
+  const [plusGrantCheckStatus, setPlusGrantCheckStatus] = useState<{ checking: boolean; error: string | null }>({ checking: false, error: null });
+  const isPlusUnlockedRef = useRef<boolean>(false);
+  isPlusUnlockedRef.current = isPlusUnlocked;
+  const [plusGrants, setPlusGrants] = useState<PlusGrantRecord[]>([]);
+  const [plusGrantsLoading, setPlusGrantsLoading] = useState<boolean>(false);
+  const [adminGrantEmailInput, setAdminGrantEmailInput] = useState<string>('');
+  const [adminGrantNoteInput, setAdminGrantNoteInput] = useState<string>('');
+  const [adminGrantSaving, setAdminGrantSaving] = useState<boolean>(false);
+  const [adminGrantFeedback, setAdminGrantFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [terrainEditorWarning, setTerrainEditorWarning] = useState<string | null>(null);
   const [hoveredTerrainPlotId, setHoveredTerrainPlotId] = useState<number | null>(null);
   const [isMowingAnimation, setIsMowingAnimation] = useState<boolean>(false);
@@ -1261,16 +1285,82 @@ export default function App() {
     }
   }, []);
 
-  // Listen to real Firebase Auth state (always starts logged out unless genuinely signed in with Firebase)
+  // Listen to real Firebase Auth state
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       if (!firebaseUser || !firebaseUser.emailVerified || firebaseUser.email?.toLowerCase() !== ADMIN_EMAIL) {
         setShowAdminModal(false);
       }
+      if (!firebaseUser) {
+        setPlusUnlockedByGoogleGrant(false);
+        setPlusGrantCheckStatus({ checking: false, error: null });
+      }
     });
     return () => unsubscribe();
   }, []);
+
+  // Live real-time listener on the signed-in Google user's deterministic Plus grant document (plusGrants/{sha256(email)})
+  useEffect(() => {
+    if (!user || !user.emailVerified || !user.email) {
+      setPlusUnlockedByGoogleGrant(false);
+      setPlusGrantCheckStatus({ checking: false, error: null });
+      return;
+    }
+
+    const signedEmail = user.email;
+    setPlusGrantCheckStatus({ checking: true, error: null });
+    const unsubscribe = subscribeOwnPlusGrant(
+      signedEmail,
+      (hasActivePlus) => {
+        setPlusGrantCheckStatus({ checking: false, error: null });
+        if (hasActivePlus) {
+          const wasUnlocked = isPlusUnlockedRef.current;
+          setIsPlusUnlocked(true);
+          setPlusUnlockedByGoogleGrant(true);
+          localStorage.setItem('campingchefen_plus_unlocked', 'true');
+          setShowPlusModal(false);
+          if (!wasUnlocked) {
+            addLog(`👑 Campingchefen Plus aktiverades automatiskt via Google-kontot (${signedEmail})!`, 'success');
+            soundFX.playCash();
+          }
+        } else {
+          setPlusUnlockedByGoogleGrant(false);
+        }
+      },
+      () => {
+        setPlusGrantCheckStatus({
+          checking: false,
+          error: 'Kunde inte verifiera Plus-status mot Firestore just nu. Försök igen om en stund.'
+        });
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user?.uid, user?.email, user?.emailVerified]);
+
+  // Admin-only live subscription to manual Plus grants in Firestore when Admin modal is open
+  useEffect(() => {
+    if (!isAdmin || !showAdminModal) {
+      return;
+    }
+    setPlusGrantsLoading(true);
+    setAdminGrantFeedback(null);
+    const unsubscribe = subscribePlusGrants(
+      (grants) => {
+        setPlusGrants(grants);
+        setPlusGrantsLoading(false);
+      },
+      () => {
+        setPlusGrantsLoading(false);
+        setAdminGrantFeedback({
+          type: 'error',
+          text: 'Kunde inte läsa listan med Plus-användare från Firestore just nu.'
+        });
+      }
+    );
+    return () => unsubscribe();
+  }, [isAdmin, showAdminModal]);
 
   // Save to localStorage on change
   useEffect(() => {
@@ -1463,10 +1553,30 @@ export default function App() {
     try {
       const result = await signInWithPopup(auth, googleProvider);
       setShowLoginModal(false);
+      const signedEmail = result.user.email;
       addLog(
-        `✅ Inloggad med Google som ${result.user.displayName || result.user.email}`,
+        `✅ Inloggad med Google som ${result.user.displayName || signedEmail}`,
         'success'
       );
+      if (signedEmail && result.user.emailVerified) {
+        try {
+          const hasPlusGrant = await checkUserPlusGrant(signedEmail);
+          if (hasPlusGrant) {
+            const wasUnlocked = isPlusUnlocked;
+            setIsPlusUnlocked(true);
+            setPlusUnlockedByGoogleGrant(true);
+            localStorage.setItem('campingchefen_plus_unlocked', 'true');
+            setShowPlusModal(false);
+            if (!wasUnlocked) {
+              setShowThankYouModal(true);
+              soundFX.playCash();
+            }
+            addLog(`👑 Campingchefen Plus aktiverades automatiskt via Google-kontot (${signedEmail})!`, 'success');
+          }
+        } catch (grantErr) {
+          console.error('Error checking Plus grant after sign-in:', grantErr);
+        }
+      }
     } catch (err: any) {
       console.error('Firebase Google Sign-In error:', err);
       if (err?.code === 'auth/popup-closed-by-user') {
@@ -1479,10 +1589,93 @@ export default function App() {
     }
   };
 
+  const handleAdminGrantPlusEmail = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!isAdmin) return;
+    const normalized = normalizeGrantEmail(adminGrantEmailInput);
+    if (!isValidGrantEmail(normalized)) {
+      setAdminGrantFeedback({
+        type: 'error',
+        text: 'Ange en giltig e-postadress (t.ex. namn@gmail.com).'
+      });
+      soundFX.playAlert();
+      return;
+    }
+
+    setAdminGrantSaving(true);
+    setAdminGrantFeedback(null);
+    try {
+      const grantedEmail = await grantPlusToEmail(normalized, adminGrantNoteInput);
+      setAdminGrantEmailInput('');
+      setAdminGrantNoteInput('');
+      setAdminGrantFeedback({
+        type: 'success',
+        text: `✅ ${grantedEmail} har nu full Plus-tillgång så fort personen loggar in med Google!`
+      });
+      addLog(`🛡️ [Admin] Lade till Plus-tillgång för ${grantedEmail}.`, 'success');
+      soundFX.playCash();
+    } catch (err: any) {
+      setAdminGrantFeedback({
+        type: 'error',
+        text: err?.message?.startsWith('{')
+          ? 'Behörighetsfel vid sparning till Firestore. Kontrollera att du är inloggad som admin.'
+          : err?.message || 'Kunde inte spara användaren just nu.'
+      });
+      soundFX.playAlert();
+    } finally {
+      setAdminGrantSaving(false);
+    }
+  };
+
+  const handleAdminTogglePlusGrant = async (grant: PlusGrantRecord) => {
+    if (!isAdmin) return;
+    setAdminGrantFeedback(null);
+    try {
+      await togglePlusGrantActive(grant.id, !grant.active);
+      setAdminGrantFeedback({
+        type: 'success',
+        text: !grant.active
+          ? `✅ Återaktiverade Plus-tillgång för ${grant.email}.`
+          : `⏸️ Pausade Plus-tillgång för ${grant.email}.`
+      });
+      addLog(
+        `🛡️ [Admin] ${!grant.active ? 'Aktiverade' : 'Pausade'} Plus-tillgång för ${grant.email}.`,
+        'info'
+      );
+    } catch {
+      setAdminGrantFeedback({
+        type: 'error',
+        text: `Kunde inte uppdatera status för ${grant.email}.`
+      });
+      soundFX.playAlert();
+    }
+  };
+
+  const handleAdminRevokePlusGrant = async (grant: PlusGrantRecord) => {
+    if (!isAdmin) return;
+    if (!confirm(`Vill du ta bort Plus-tillgången för ${grant.email}?`)) return;
+    setAdminGrantFeedback(null);
+    try {
+      await revokePlusGrant(grant.id);
+      setAdminGrantFeedback({
+        type: 'success',
+        text: `🗑️ Tog bort Plus-tillgång för ${grant.email}.`
+      });
+      addLog(`🛡️ [Admin] Tog bort Plus-tillgång för ${grant.email}.`, 'warning');
+    } catch {
+      setAdminGrantFeedback({
+        type: 'error',
+        text: `Kunde inte ta bort ${grant.email}.`
+      });
+      soundFX.playAlert();
+    }
+  };
+
   const handleSignOut = async () => {
     try {
       await signOut(auth);
       setShowAdminModal(false);
+      setPlusUnlockedByGoogleGrant(false);
       addLog('Du har loggat ut.', 'info');
     } catch (err) {
       console.error('Sign out error:', err);
@@ -6186,6 +6379,65 @@ export default function App() {
                 )}
               </div>
 
+              {!user ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPlusModal(false);
+                    setShowLoginModal(true);
+                  }}
+                  className="w-full bg-stone-100 hover:bg-stone-200 text-[#1b4332] border border-stone-300 font-bold py-2.5 px-3 rounded-xl text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <span>🔐</span>
+                  <span>Redan inbjuden till Plus? Logga in med Google</span>
+                </button>
+              ) : (
+                <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 flex flex-col gap-2 text-xs">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-stone-600 truncate">
+                      Inloggad: <strong className="text-[#1b4332]">{user.email}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={plusGrantCheckStatus.checking}
+                      onClick={async () => {
+                        if (!user.email) return;
+                        setPlusGrantCheckStatus({ checking: true, error: null });
+                        try {
+                          const granted = await checkUserPlusGrant(user.email);
+                          if (granted) {
+                            setIsPlusUnlocked(true);
+                            setPlusUnlockedByGoogleGrant(true);
+                            localStorage.setItem('campingchefen_plus_unlocked', 'true');
+                            setShowPlusModal(false);
+                            setShowThankYouModal(true);
+                            soundFX.playCash();
+                            addLog(`👑 Campingchefen Plus aktiverades via Google-kontot (${user.email})!`, 'success');
+                            setPlusGrantCheckStatus({ checking: false, error: null });
+                          } else {
+                            setPlusGrantCheckStatus({
+                              checking: false,
+                              error: `Ingen aktiv Plus-inbjudan hittades för ${user.email}.`
+                            });
+                          }
+                        } catch {
+                          setPlusGrantCheckStatus({
+                            checking: false,
+                            error: 'Kunde inte nå Firestore just nu. Kontrollera internetanslutningen och försök igen.'
+                          });
+                        }
+                      }}
+                      className="bg-white hover:bg-stone-100 disabled:opacity-60 border border-stone-300 text-[#1b4332] font-bold px-2.5 py-1 rounded-lg text-[11px] cursor-pointer shrink-0"
+                    >
+                      {plusGrantCheckStatus.checking ? 'Kontrollerar...' : '🔄 Kontrollera Plus'}
+                    </button>
+                  </div>
+                  {plusGrantCheckStatus.error && (
+                    <p className="text-[11px] font-semibold text-red-600">{plusGrantCheckStatus.error}</p>
+                  )}
+                </div>
+              )}
+
               {isAdmin && (
                 <button
                   onClick={handleSimulatePurchase}
@@ -6816,6 +7068,113 @@ export default function App() {
                   >
                     <span>🎁 Visa Tackruta (Stripe-retur)</span>
                   </button>
+                </div>
+              </div>
+
+              {/* Section 4: Manual Plus Access Management by Email (Firestore) */}
+              <div className="flex flex-col gap-3 bg-amber-50/70 p-4 rounded-2xl border-2 border-amber-300">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-sm text-[#1b4332] flex items-center gap-1.5">
+                    <span>👑</span> Ge Plus-funktion manuellt via e-post
+                  </h3>
+                  <span className="text-[10px] font-bold bg-white text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full">
+                    {plusGrants.filter(g => g.active).length} aktiva
+                  </span>
+                </div>
+                <p className="text-[11px] text-stone-600 leading-snug">
+                  Lägg till en användares Google-e-post nedan. När personen loggar in med Google låses Campingchefen Plus upp automatiskt med full funktion.
+                </p>
+
+                <form onSubmit={handleAdminGrantPlusEmail} className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="email"
+                    required
+                    maxLength={PLUS_GRANT_EMAIL_MAX_LENGTH}
+                    value={adminGrantEmailInput}
+                    onChange={e => setAdminGrantEmailInput(e.target.value)}
+                    placeholder="anvandare@gmail.com"
+                    className="flex-1 bg-white border border-stone-300 focus:border-[#1b4332] focus:outline-none rounded-xl px-3 py-2 text-xs text-stone-800"
+                  />
+                  <input
+                    type="text"
+                    maxLength={PLUS_GRANT_NOTE_MAX_LENGTH}
+                    value={adminGrantNoteInput}
+                    onChange={e => setAdminGrantNoteInput(e.target.value)}
+                    placeholder="Anteckning (valfri)"
+                    className="sm:w-40 bg-white border border-stone-300 focus:border-[#1b4332] focus:outline-none rounded-xl px-3 py-2 text-xs text-stone-800"
+                  />
+                  <button
+                    type="submit"
+                    disabled={adminGrantSaving}
+                    className="bg-[#1b4332] hover:bg-[#2d6a4f] disabled:opacity-60 text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer transition-colors whitespace-nowrap shadow-xs"
+                  >
+                    {adminGrantSaving ? 'Sparar...' : '➕ Ge Plus'}
+                  </button>
+                </form>
+
+                {adminGrantFeedback && (
+                  <div
+                    className={`rounded-xl px-3 py-2 text-[11px] font-semibold border ${
+                      adminGrantFeedback.type === 'success'
+                        ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                        : 'bg-red-50 text-red-800 border-red-300'
+                    }`}
+                  >
+                    {adminGrantFeedback.text}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-1.5 max-h-52 overflow-y-auto pr-0.5">
+                  {plusGrantsLoading ? (
+                    <div className="text-[11px] text-stone-500 py-2 text-center">
+                      Hämtar Plus-användare...
+                    </div>
+                  ) : plusGrants.length === 0 ? (
+                    <div className="bg-white/80 border border-dashed border-amber-300 rounded-xl p-3 text-center text-[11px] text-stone-500">
+                      Inga manuella Plus-användare tillagda ännu.
+                    </div>
+                  ) : (
+                    plusGrants.map(grant => (
+                      <div
+                        key={grant.id}
+                        className="bg-white border border-stone-200 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-xs text-[#1b4332] break-all">{grant.email}</span>
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                                grant.active
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-stone-200 text-stone-600'
+                              }`}
+                            >
+                              {grant.active ? '✅ Aktiv Plus' : '⏸️ Pausad'}
+                            </span>
+                          </div>
+                          {grant.note && (
+                            <div className="text-[10px] text-stone-500 truncate">{grant.note}</div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleAdminTogglePlusGrant(grant)}
+                            className="bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer transition-colors"
+                          >
+                            {grant.active ? 'Pausa' : 'Aktivera'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleAdminRevokePlusGrant(grant)}
+                            className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer transition-colors"
+                          >
+                            Ta bort
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             </div>
