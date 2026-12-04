@@ -1209,7 +1209,19 @@ export default function App() {
     setShowInstallGuideModal(true);
   };
   const mapGridRef = useRef<HTMLDivElement | null>(null);
-  const [popoverRect, setPopoverRect] = useState<{ left: number; top: number; bottom: number; width: number; height: number } | null>(null);
+  const [popoverRect, setPopoverRect] = useState<{
+    left: number;
+    top: number;
+    bottom: number;
+    width: number;
+    height: number;
+    boardLeft: number;
+    boardTop: number;
+    boardRight: number;
+    boardBottom: number;
+    boardWidth: number;
+    boardHeight: number;
+  } | null>(null);
   const getSiteGridStorageKey = (siteId: number) => `campingchefen_grid_${siteId}`;
   const [terrainBySite, setTerrainBySite] = useState<Record<number, TerrainType[]>>(() => {
     const initial: Record<number, TerrainType[]> = {};
@@ -3226,21 +3238,35 @@ export default function App() {
       return;
     }
     const updateAnchor = () => {
-      const cellEl = mapGridRef.current?.querySelector(`[data-plot-id="${selectedPlotId}"]`) as HTMLElement | null;
-      if (!cellEl) {
+      const boardEl = mapGridRef.current;
+      const cellEl = boardEl?.querySelector(`[data-plot-id="${selectedPlotId}"]`) as HTMLElement | null;
+      if (!boardEl || !cellEl) {
         setPopoverRect(null);
         return;
       }
       const rect = cellEl.getBoundingClientRect();
+      const boardRect = boardEl.getBoundingClientRect();
       setPopoverRect({
         left: rect.left,
         top: rect.top,
         bottom: rect.bottom,
         width: rect.width,
-        height: rect.height
+        height: rect.height,
+        boardLeft: boardRect.left,
+        boardTop: boardRect.top,
+        boardRight: boardRect.right,
+        boardBottom: boardRect.bottom,
+        boardWidth: boardRect.width,
+        boardHeight: boardRect.height
       });
     };
     updateAnchor();
+    const resizeObserver = typeof ResizeObserver !== 'undefined' && mapGridRef.current
+      ? new ResizeObserver(updateAnchor)
+      : null;
+    if (resizeObserver && mapGridRef.current) {
+      resizeObserver.observe(mapGridRef.current);
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSelectedPlotId(null);
     };
@@ -3248,6 +3274,7 @@ export default function App() {
     window.addEventListener('scroll', updateAnchor, true);
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', updateAnchor);
       window.removeEventListener('scroll', updateAnchor, true);
       window.removeEventListener('keydown', handleKeyDown);
@@ -5337,34 +5364,63 @@ export default function App() {
 
               const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
               const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
-              const popW = Math.min(isBuiltSelected ? 368 : 312, vw - 16);
-              const cellCenterX = popoverRect ? popoverRect.left + popoverRect.width / 2 : vw / 2;
-              const bubbleLeft = Math.max(8, Math.min(vw - popW - 8, cellCenterX - popW / 2));
+              const boardPad = 8;
+              const safeLeft = popoverRect ? Math.max(boardPad, popoverRect.boardLeft + boardPad) : boardPad;
+              const safeRight = popoverRect ? Math.min(vw - boardPad, popoverRect.boardRight - boardPad) : vw - boardPad;
+              const safeTop = popoverRect ? Math.max(boardPad, popoverRect.boardTop + boardPad) : boardPad;
+              const safeBottom = popoverRect ? Math.min(vh - boardPad, popoverRect.boardBottom - boardPad) : vh - boardPad;
+              const safeWidth = Math.max(200, safeRight - safeLeft);
+              const safeHeight = Math.max(140, safeBottom - safeTop);
+
+              // Strictly cap popup width & height so it is NEVER larger than the game board
+              const popW = Math.min(isBuiltSelected ? 356 : 312, safeWidth);
+              const cellCenterX = popoverRect ? popoverRect.left + popoverRect.width / 2 : (safeLeft + safeRight) / 2;
+              const bubbleLeft = Math.max(safeLeft, Math.min(safeRight - popW, cellCenterX - popW / 2));
               const arrowOffsetX = Math.max(18, Math.min(popW - 18, cellCenterX - bubbleLeft));
-              const spaceAbove = popoverRect ? popoverRect.top - 12 : 240;
-              const spaceBelow = popoverRect ? vh - popoverRect.bottom - 12 : 240;
-              const openAbove = spaceAbove >= 230 || spaceAbove > spaceBelow;
-              const needsCenteredVert = isBuiltSelected && spaceAbove < 320 && spaceBelow < 320;
+              const spaceAbove = popoverRect ? Math.max(0, popoverRect.top - 8 - safeTop) : 0;
+              const spaceBelow = popoverRect ? Math.max(0, safeBottom - (popoverRect.bottom + 8)) : 0;
+              const minVertSpace = isBuiltSelected
+                ? Math.min(340, safeHeight * 0.72)
+                : Math.min(240, safeHeight * 0.65);
+              const canOpenAboveOrBelow = spaceAbove >= minVertSpace || spaceBelow >= minVertSpace;
+              const openAbove = spaceAbove >= spaceBelow;
+              const needsCenteredVert = !canOpenAboveOrBelow;
+
+              let besideLeft = bubbleLeft;
+              if (popoverRect && needsCenteredVert) {
+                const rightCandidate = popoverRect.left + popoverRect.width + 10;
+                const leftCandidate = popoverRect.left - 10 - popW;
+                if (rightCandidate + popW <= safeRight) {
+                  besideLeft = rightCandidate;
+                } else if (leftCandidate >= safeLeft) {
+                  besideLeft = leftCandidate;
+                }
+              }
+
               const bubbleStyle: React.CSSProperties | undefined = popoverRect
                 ? needsCenteredVert
                   ? {
-                      left: `${bubbleLeft}px`,
+                      left: `${besideLeft}px`,
                       width: `${popW}px`,
-                      top: `${Math.max(12, Math.min(vh - 440, popoverRect.top - 120))}px`,
-                      maxHeight: `${Math.max(240, vh - 24)}px`
+                      maxWidth: `${safeWidth}px`,
+                      top: `${safeTop + safeHeight / 2}px`,
+                      transform: 'translateY(-50%)',
+                      maxHeight: `${safeHeight}px`
                     }
                   : openAbove
                   ? {
                       left: `${bubbleLeft}px`,
                       width: `${popW}px`,
-                      bottom: `${Math.max(10, vh - popoverRect.top + 10)}px`,
-                      maxHeight: `${Math.max(180, spaceAbove)}px`
+                      maxWidth: `${safeWidth}px`,
+                      bottom: `${Math.max(boardPad, vh - (popoverRect.top - 8))}px`,
+                      maxHeight: `${Math.min(safeHeight, spaceAbove)}px`
                     }
                   : {
                       left: `${bubbleLeft}px`,
                       width: `${popW}px`,
-                      top: `${Math.min(vh - 200, popoverRect.bottom + 10)}px`,
-                      maxHeight: `${Math.max(180, spaceBelow)}px`
+                      maxWidth: `${safeWidth}px`,
+                      top: `${popoverRect.bottom + 8}px`,
+                      maxHeight: `${Math.min(safeHeight, spaceBelow)}px`
                     }
                 : undefined;
 
@@ -5602,8 +5658,8 @@ export default function App() {
                           </button>
                         </div>
 
-                        {/* Bubble Content Body (scrollable if tall on small viewports) */}
-                        <div className="overflow-y-auto pr-0.5 flex flex-col gap-2">
+                        {/* Bubble Content Body (scrollable cleanly inside the board-bounded height) */}
+                        <div className="overflow-y-auto min-h-0 flex-1 pr-0.5 flex flex-col gap-2">
                           {renderSelectedPlotContent()}
                         </div>
                       </div>
