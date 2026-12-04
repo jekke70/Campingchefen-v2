@@ -27,6 +27,7 @@ interface CampsiteSceneViewerProps {
     | 'vip'
     | 'kiosk'
     | 'restaurant'
+    | 'pub'
     | 'shellfish'
     | 'service'
     | 'sauna'
@@ -36,6 +37,7 @@ interface CampsiteSceneViewerProps {
     | 'canoe'
     | 'beachvolley';
   occupant?: SceneGuestInput;
+  serviceDirtDays?: number;
 }
 
 const BACKDROP_THEMES: Record<
@@ -786,9 +788,16 @@ const FacilityAnimatedScene: React.FC<{
   accentColor: string;
   secondaryColor: string;
   variantIndex: number;
-}> = ({ buildingType, accentColor, secondaryColor, variantIndex }) => {
+  serviceDirtDays?: number;
+}> = ({ buildingType, accentColor, secondaryColor, variantIndex, serviceDirtDays = 0 }) => {
   const backdrop: SceneBackdrop =
-    variantIndex % 3 === 0 ? 'sunny_meadow' : variantIndex % 3 === 1 ? 'golden_hour' : 'coastal_breeze';
+    buildingType === 'pub'
+      ? 'golden_hour'
+      : variantIndex % 3 === 0
+      ? 'sunny_meadow'
+      : variantIndex % 3 === 1
+      ? 'golden_hour'
+      : 'coastal_breeze';
   const isWaterBuilding = buildingType === 'sauna' || buildingType === 'pier' || buildingType === 'canoe';
 
   return (
@@ -894,27 +903,112 @@ const FacilityAnimatedScene: React.FC<{
         </g>
       )}
 
+      {buildingType === 'pub' && (
+        <g>
+          {/* Warm Timber Pub Building (18+) */}
+          <rect x="64" y="48" width="192" height="82" rx="6" fill="#78350f" stroke="#451a03" strokeWidth="2" />
+          <polygon points="54,50 160,18 266,50" fill="#1e293b" stroke="#0f172a" strokeWidth="2" />
+          {/* Glowing Amber Pub Windows */}
+          <rect x="80" y="68" width="44" height="28" rx="4" fill="#fbbf24" stroke="#fef3c7" strokeWidth="2" />
+          <line x1="102" y1="68" x2="102" y2="96" stroke="#78350f" strokeWidth="1.6" />
+          <rect x="196" y="68" width="44" height="28" rx="4" fill="#fbbf24" stroke="#fef3c7" strokeWidth="2" />
+          <line x1="218" y1="68" x2="218" y2="96" stroke="#78350f" strokeWidth="1.6" />
+          {/* Wooden Door */}
+          <rect x="142" y="76" width="36" height="54" rx="3" fill="#451a03" stroke="#fde68a" strokeWidth="1.6" />
+          <circle cx="171" cy="104" r="2.2" fill="#facc15" />
+          {/* Glowing PUB 18+ Sign */}
+          <rect x="108" y="34" width="104" height="20" rx="5" fill="#1e293b" stroke="#f59e0b" strokeWidth="2" />
+          <text x="160" y="47.5" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#fde047">
+            🍺 PUB · 18+
+          </text>
+          {/* Warm String Lights */}
+          <path d="M36 92 Q160 108 284 92" fill="none" stroke="#334155" strokeWidth="1.1" />
+          {[56, 92, 128, 164, 200, 236, 266].map((lx, i) => (
+            <circle
+              key={lx}
+              cx={lx}
+              cy="99"
+              r="3"
+              fill={i % 2 === 0 ? '#fde047' : '#fb923c'}
+              className="animate-pulse"
+              style={{ animationDelay: `${i * 0.25}s` }}
+            />
+          ))}
+          {/* Floating Music Notes from Troubadour */}
+          <text x="44" y="84" fontSize="11" className="animate-note-float">🎵</text>
+          <text x="266" y="80" fontSize="10" className="animate-note-float" style={{ animationDelay: '0.8s' }}>🎶</text>
+          {/* Wooden Beer Barrels & Patio Tables (Adults 18+ Only) */}
+          <g transform="translate(70, 126)" className="animate-gentle-bob">
+            <rect x="0" y="10" width="38" height="6" rx="2" fill="#b45309" stroke="#451a03" strokeWidth="1.2" />
+            <circle cx="-6" cy="2" r="6" fill="#fbd3b5" />
+            <rect x="-11" y="8" width="10" height="12" rx="3" fill="#1d4ed8" />
+            <circle cx="44" cy="2" r="6" fill="#f1c27d" />
+            <rect x="39" y="8" width="10" height="12" rx="3" fill="#0f766e" />
+            <text x="12" y="8" fontSize="11">🍻</text>
+          </g>
+          <g transform="translate(206, 126)" className="animate-gentle-bob" style={{ animationDelay: '0.6s' }}>
+            <rect x="0" y="10" width="38" height="6" rx="2" fill="#b45309" stroke="#451a03" strokeWidth="1.2" />
+            <circle cx="-6" cy="2" r="6" fill="#ffdfc4" />
+            <rect x="-11" y="8" width="10" height="12" rx="3" fill="#9f1239" />
+            <circle cx="44" cy="2" r="6" fill="#e0ac69" />
+            <rect x="39" y="8" width="10" height="12" rx="3" fill="#374151" />
+            <text x="12" y="8" fontSize="11">🍺</text>
+          </g>
+        </g>
+      )}
+
       {buildingType === 'service' && (
         <g>
-          {/* Clean Swedish Service Building */}
-          <rect x="74" y="54" width="172" height="78" rx="6" fill="#dc2626" stroke="#7f1d1d" strokeWidth="2" />
+          {/* Swedish Service Building (reflects cleanliness vs dirtiness!) */}
+          <rect
+            x="74"
+            y="54"
+            width="172"
+            height="78"
+            rx="6"
+            fill={serviceDirtDays >= 3 ? '#991b1b' : '#dc2626'}
+            stroke="#7f1d1d"
+            strokeWidth="2"
+          />
           <polygon points="66,56 160,26 254,56" fill="#475569" stroke="#1e293b" strokeWidth="2" />
           {/* White Corner Trim */}
-          <rect x="74" y="54" width="7" height="78" fill="#ffffff" />
-          <rect x="239" y="54" width="7" height="78" fill="#ffffff" />
+          <rect x="74" y="54" width="7" height="78" fill={serviceDirtDays >= 2 ? '#e7e5e4' : '#ffffff'} />
+          <rect x="239" y="54" width="7" height="78" fill={serviceDirtDays >= 2 ? '#e7e5e4' : '#ffffff'} />
           {/* Shower & WC Doors */}
-          <rect x="96" y="82" width="28" height="50" rx="2" fill="#ffffff" stroke="#334155" strokeWidth="1.4" />
+          <rect x="96" y="82" width="28" height="50" rx="2" fill={serviceDirtDays >= 2 ? '#f5f5f4' : '#ffffff'} stroke="#334155" strokeWidth="1.4" />
           <text x="110" y="102" textAnchor="middle" fontSize="12">🚿</text>
-          <rect x="146" y="82" width="28" height="50" rx="2" fill="#ffffff" stroke="#334155" strokeWidth="1.4" />
+          <rect x="146" y="82" width="28" height="50" rx="2" fill={serviceDirtDays >= 2 ? '#f5f5f4' : '#ffffff'} stroke="#334155" strokeWidth="1.4" />
           <text x="160" y="102" textAnchor="middle" fontSize="12">🚻</text>
-          <rect x="196" y="82" width="28" height="50" rx="2" fill="#ffffff" stroke="#334155" strokeWidth="1.4" />
+          <rect x="196" y="82" width="28" height="50" rx="2" fill={serviceDirtDays >= 2 ? '#f5f5f4' : '#ffffff'} stroke="#334155" strokeWidth="1.4" />
           <text x="210" y="102" textAnchor="middle" fontSize="12">🍽️</text>
-          {/* Warm Shower Steam + Sparkles */}
-          <circle cx="110" cy="48" r="5" fill="#ffffff" opacity="0.78" className="animate-steam-curl" />
-          <circle cx="118" cy="44" r="4" fill="#e0f2fe" opacity="0.72" className="animate-steam-curl" style={{ animationDelay: '0.8s' }} />
-          <text x="256" y="72" fontSize="14" className="animate-pulse">✨</text>
-          <text x="52" y="78" fontSize="12" className="animate-pulse" style={{ animationDelay: '0.5s' }}>✨</text>
-          {/* Fluttering Clean Towels */}
+          {serviceDirtDays === 0 ? (
+            <>
+              {/* Clean Sparkles & Steam */}
+              <circle cx="110" cy="48" r="5" fill="#ffffff" opacity="0.78" className="animate-steam-curl" />
+              <circle cx="118" cy="44" r="4" fill="#e0f2fe" opacity="0.72" className="animate-steam-curl" style={{ animationDelay: '0.8s' }} />
+              <text x="256" y="72" fontSize="14" className="animate-pulse">✨</text>
+              <text x="52" y="78" fontSize="12" className="animate-pulse" style={{ animationDelay: '0.5s' }}>✨</text>
+            </>
+          ) : (
+            <>
+              {/* Dirt Mud/Grime Splatters & Flies when uncleaned */}
+              <ellipse cx="112" cy="134" rx="18" ry="4.5" fill="#78350f" opacity={Math.min(0.85, 0.35 + serviceDirtDays * 0.15)} />
+              <ellipse cx="176" cy="137" rx="22" ry="5" fill="#65a30d" opacity={Math.min(0.85, 0.25 + serviceDirtDays * 0.15)} />
+              {serviceDirtDays >= 2 && (
+                <>
+                  <text x="150" y="72" fontSize="12" className="animate-mosquito-a">🪰</text>
+                  <text x="212" y="68" fontSize="11" className="animate-mosquito-b">🪰</text>
+                </>
+              )}
+              {serviceDirtDays >= 3 && (
+                <>
+                  <text x="95" y="64" fontSize="13" className="animate-steam-curl">💨</text>
+                  <text x="246" y="86" fontSize="15" className="animate-pulse">🚨</text>
+                </>
+              )}
+            </>
+          )}
+          {/* Fluttering Towels */}
           <line x1="22" y1="114" x2="68" y2="114" stroke="#e2e8f0" strokeWidth="1.2" />
           <rect x="28" y="114" width="12" height="18" rx="2" fill="#38bdf8" className="animate-flag-flutter" />
           <rect x="46" y="114" width="12" height="18" rx="2" fill="#f472b6" className="animate-flag-flutter" style={{ animationDelay: '0.4s' }} />
@@ -1085,6 +1179,7 @@ export const CampsiteSceneViewer: React.FC<CampsiteSceneViewerProps> = ({
   plotId,
   plotType,
   occupant,
+  serviceDirtDays = 0,
 }) => {
   const [facilityCycle, setFacilityCycle] = useState(0);
   const isRentalPlot = plotType === 'tent' || plotType === 'rv' || plotType === 'vip';
@@ -1227,9 +1322,14 @@ export const CampsiteSceneViewer: React.FC<CampsiteSceneViewerProps> = ({
             accentColor={facilityVariant.accentColor}
             secondaryColor={facilityVariant.secondaryColor}
             variantIndex={facilityVariant.variantIndex}
+            serviceDirtDays={serviceDirtDays}
           />
           <div className="absolute top-1.5 left-1.5 bg-white/92 backdrop-blur-xs text-[#1b4332] px-2 py-0.5 rounded-full text-[10px] font-extrabold shadow-xs border border-stone-200">
-            {facilityVariant.propTag}
+            {plotType === 'service' && serviceDirtDays > 0
+              ? serviceDirtDays >= 3
+                ? `🚨 Ostädat (${serviceDirtDays} dagar)`
+                : `🧹 Behöver städas (${serviceDirtDays} dag${serviceDirtDays > 1 ? 'ar' : ''})`
+              : facilityVariant.propTag}
           </div>
           <button
             type="button"

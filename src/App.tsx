@@ -15,7 +15,7 @@ import {
   PROBLEM_TRANSLATIONS,
   BUILDING_TRANSLATIONS
 } from './translations';
-import { GuestSceneProfile, generateRichGuest } from './data/guestSceneGenerator';
+import { GuestSceneProfile, generateRichGuest, resolveGuestSceneProfile } from './data/guestSceneGenerator';
 import { CampsiteSceneViewer } from './components/CampsiteSceneViewer';
 import { MapReceptionOverlay, ReceptionHubModal } from './components/ReceptionBuilding';
 import { 
@@ -49,7 +49,7 @@ import {
 // Types
 type TerrainType = 'grass' | 'beach' | 'water' | 'road' | 'forest';
 
-type PlotType = 'overgrown' | 'cleared' | 'tent' | 'rv' | 'service' | 'kiosk' | 'sauna' | 'golf' | 'restaurant' | 'vip' | 'shellfish' | 'spa' | 'pier' | 'canoe' | 'beachvolley';
+type PlotType = 'overgrown' | 'cleared' | 'tent' | 'rv' | 'service' | 'kiosk' | 'sauna' | 'golf' | 'restaurant' | 'pub' | 'vip' | 'shellfish' | 'spa' | 'pier' | 'canoe' | 'beachvolley';
 
 interface Plot {
   id: number;
@@ -426,7 +426,8 @@ type ProblemSceneKey =
   | 'flood'
   | 'wifi'
   | 'sewage'
-  | 'grill';
+  | 'grill'
+  | 'pub_brawl';
 
 interface GuestProblem {
   id: string;
@@ -434,6 +435,7 @@ interface GuestProblem {
   icon: string;
   title: string;
   description: string;
+  isEveningEvent?: boolean;
   options: {
     text: string;
     cost: number;
@@ -441,6 +443,63 @@ interface GuestProblem {
     resolve: () => void;
   }[];
 }
+
+// Service house cleaning staircase: Dag 1 = 50 kr, Dag 2 = 100 kr, Dag 3 = 200 kr, Dag 4 = 400 kr...
+const getServiceCleanCost = (dirtDays: number): number => {
+  if (dirtDays <= 0) return 0;
+  return 50 * Math.pow(2, Math.min(dirtDays - 1, 10));
+};
+
+const getServiceDirtMeta = (dirtDays: number) => {
+  if (dirtDays <= 0) {
+    return {
+      label: 'Skinande rent',
+      emoji: '✨',
+      barColor: 'bg-emerald-400',
+      textClass: 'text-emerald-700',
+      badgeBg: 'bg-purple-50/95 text-purple-900 border-purple-400',
+      barPct: 0,
+    };
+  }
+  if (dirtDays === 1) {
+    return {
+      label: 'Lite stökigt (Dag 1)',
+      emoji: '🧹',
+      barColor: 'bg-sky-400',
+      textClass: 'text-sky-700',
+      badgeBg: 'bg-purple-50/95 text-purple-900 border-purple-400',
+      barPct: 30,
+    };
+  }
+  if (dirtDays === 2) {
+    return {
+      label: 'Smutsigt (Dag 2)',
+      emoji: '🪣',
+      barColor: 'bg-amber-400',
+      textClass: 'text-amber-700',
+      badgeBg: 'bg-amber-100/95 text-amber-950 border-amber-500',
+      barPct: 58,
+    };
+  }
+  if (dirtDays === 3) {
+    return {
+      label: 'Riktigt ostädat (Dag 3)',
+      emoji: '🪰',
+      barColor: 'bg-orange-500',
+      textClass: 'text-orange-700',
+      badgeBg: 'bg-orange-100/95 text-orange-950 border-orange-500',
+      barPct: 82,
+    };
+  }
+  return {
+    label: `Sanitär kris (Dag ${dirtDays})`,
+    emoji: '🚨',
+    barColor: 'bg-red-600',
+    textClass: 'text-red-700',
+    badgeBg: 'bg-red-100/95 text-red-950 border-red-600',
+    barPct: 100,
+  };
+};
 
 interface Achievement {
   id: string;
@@ -1066,7 +1125,10 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'camping' | 'reception' | 'map' | 'marketing' | 'reviews' | 'stats' | 'achievements' | 'help'>('camping');
   const [isReceptionHubOpen, setIsReceptionHubOpen] = useState<boolean>(false);
   
-  // Modals
+  // Modals & daily chores
+  const [serviceDirtDays, setServiceDirtDays] = useState<number>(0);
+  const [isCleaningAnimation, setIsCleaningAnimation] = useState<boolean>(false);
+  const [pendingNextDayAfterEvening, setPendingNextDayAfterEvening] = useState<{ pubClosedForEvening: boolean } | null>(null);
   const [currentProblem, setCurrentProblem] = useState<GuestProblem | null>(null);
   const lastProblemSceneRef = useRef<ProblemSceneKey | null>(null);
   const [problemResultMsg, setProblemResultMsg] = useState<string | null>(null);
@@ -1153,6 +1215,7 @@ export default function App() {
         if (data.stats) setStats(data.stats);
         if (data.eventLog) setEventLog(data.eventLog);
         if (typeof data.lastProblemDay === 'number') setLastProblemDay(data.lastProblemDay);
+        if (typeof data.serviceDirtDays === 'number') setServiceDirtDays(Math.max(0, data.serviceDirtDays));
         if (typeof data.goalPopupDismissedSiteId === 'number' || data.goalPopupDismissedSiteId === null) {
           setGoalPopupDismissedSiteId(data.goalPopupDismissedSiteId ?? null);
         }
@@ -1211,12 +1274,12 @@ export default function App() {
 
   // Save to localStorage on change
   useEffect(() => {
-    const data = { day, money, rating, season, currentCampsiteId, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, goalPopupDismissedSiteId };
+    const data = { day, money, rating, season, currentCampsiteId, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, serviceDirtDays, goalPopupDismissedSiteId };
     localStorage.setItem('campingchefen_save_v6', JSON.stringify(data));
     if (isPlusUnlocked) {
       localStorage.setItem('campingchefen_plus_unlocked', 'true');
     }
-  }, [day, money, rating, season, currentCampsiteId, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, goalPopupDismissedSiteId]);
+  }, [day, money, rating, season, currentCampsiteId, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, serviceDirtDays, goalPopupDismissedSiteId]);
 
   // Keep refs synced for synchronous drag-painting checks
   const moneyRef = useRef<number>(money);
@@ -1470,6 +1533,8 @@ export default function App() {
     setInsufficientFundsWarning(null);
     setProblemWarning(null);
     setCurrentProblem(null);
+    setPendingNextDayAfterEvening(null);
+    setServiceDirtDays(0);
     setLastProblemDay(-99);
     setSoftLockDismissed(false);
     setGoalPopupDismissedSiteId(null);
@@ -1527,6 +1592,8 @@ export default function App() {
     setGuests([]);
     setCampaigns([]);
     setShowVictoryModal(false);
+    setPendingNextDayAfterEvening(null);
+    setServiceDirtDays(0);
     setLastProblemDay(-99);
     setGoalPopupDismissedSiteId(null);
     setPendingNextCampsite(null);
@@ -1679,6 +1746,8 @@ export default function App() {
     setTerrainEditorWarning(null);
     setOvernightSummary(null);
     setCurrentProblem(null);
+    setPendingNextDayAfterEvening(null);
+    setServiceDirtDays(0);
     setGoalPopupDismissedSiteId(null);
 
     const nextStartCap = calculateNextLevelStartingCapital(target, season, isPlusUnlocked);
@@ -1735,6 +1804,7 @@ export default function App() {
     service: 2,
     kiosk: 2,
     restaurant: 1,
+    pub: 1,
     golf: 1,
     sauna: 1,
     spa: 1,
@@ -1754,8 +1824,8 @@ export default function App() {
     const waterTypes: PlotType[] = ['pier', 'canoe', 'sauna'];
     const beachTypes: PlotType[] = ['beachvolley', 'golf', 'kiosk'];
     const grassTypes: PlotType[] = activeHasWater
-      ? ['tent', 'rv', 'vip', 'service', 'kiosk', 'golf', 'restaurant', 'shellfish', 'spa']
-      : ['tent', 'rv', 'vip', 'service', 'kiosk', 'sauna', 'golf', 'restaurant', 'shellfish', 'spa'];
+      ? ['tent', 'rv', 'vip', 'service', 'kiosk', 'golf', 'restaurant', 'pub', 'shellfish', 'spa']
+      : ['tent', 'rv', 'vip', 'service', 'kiosk', 'sauna', 'golf', 'restaurant', 'pub', 'shellfish', 'spa'];
 
     if (terrain === 'road' || terrain === 'forest') {
       soundFX.playAlert();
@@ -1813,6 +1883,7 @@ export default function App() {
       sauna: 'Vedeldad Bastuflotte',
       golf: 'Äventyrsgolfbana',
       restaurant: 'Campingrestaurang',
+      pub: 'Campingpub (18+)',
       vip: 'VIP-ställplats',
       shellfish: 'Skaldjursrestaurang',
       spa: 'Fjäll-Spa',
@@ -1823,11 +1894,15 @@ export default function App() {
 
     addLog(`Byggde ${typeNames[type]} på ruta #${id + 1}.`, 'success');
 
-    if (type === 'service') setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+    if (type === 'service') {
+      setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+      if (currentCount === 0) setServiceDirtDays(0);
+    }
     if (type === 'kiosk') setRating(r => Math.min(5.0, parseFloat((r + 0.15).toFixed(1))));
     if (type === 'sauna') setRating(r => Math.min(5.0, parseFloat((r + 0.4).toFixed(1))));
     if (type === 'golf') setRating(r => Math.min(5.0, parseFloat((r + 0.25).toFixed(1))));
     if (type === 'restaurant') setRating(r => Math.min(5.0, parseFloat((r + 0.5).toFixed(1))));
+    if (type === 'pub') setRating(r => Math.min(5.0, parseFloat((r + 0.35).toFixed(1))));
     if (type === 'shellfish') setRating(r => Math.min(5.0, parseFloat((r + 0.5).toFixed(1))));
     if (type === 'spa') setRating(r => Math.min(5.0, parseFloat((r + 0.6).toFixed(1))));
     if (type === 'pier') setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
@@ -1839,7 +1914,11 @@ export default function App() {
   const handleDemolish = (id: number) => {
     if (!confirm('Vill du verkligen riva denna byggnad och återställa till röjd yta?')) return;
     const isNonGrass = (activeTerrain[id] ?? 'grass') !== 'grass';
-    setPlots(plots.map(p => p.id === id ? { ...p, type: 'cleared', grassLevel: isNonGrass ? 0 : 10 } : p));
+    const nextPlots = plots.map(p => p.id === id ? { ...p, type: 'cleared' as PlotType, grassLevel: isNonGrass ? 0 : 10 } : p);
+    setPlots(nextPlots);
+    if (!nextPlots.some(p => p.type === 'service')) {
+      setServiceDirtDays(0);
+    }
     setGuests(prev => prev.filter(g => g.plotId !== id));
     soundFX.playBuild();
     setSelectedPlotId(null);
@@ -1933,6 +2012,32 @@ export default function App() {
     setStats(s => ({ ...s, timesMowed: s.timesMowed + 1 }));
     addLog('🚜 Gräsklipparen körde över alla tomter och klippte gräset! Gästerna jublar.', 'success');
     soundFX.playMow();
+  };
+
+  // Clean service house (exact doubling staircase: Dag 1 = 50 kr, Dag 2 = 100 kr, Dag 3 = 200 kr, Dag 4 = 400 kr...)
+  const handleCleanServiceHouse = () => {
+    if (getBuiltCount('service') === 0) return;
+    if (serviceDirtDays <= 0) {
+      addLog('✨ Servicehuset är redan skinande rent idag!', 'info');
+      return;
+    }
+    const cost = getServiceCleanCost(serviceDirtDays);
+    if (money < cost) {
+      notifyInsufficientFunds(cost);
+      return;
+    }
+    setInsufficientFundsWarning(null);
+    moneyRef.current = Math.max(0, moneyRef.current - cost);
+    setMoney(m => Math.max(0, m - cost));
+    const wasDailyClean = serviceDirtDays === 1;
+    setServiceDirtDays(0);
+    setIsCleaningAnimation(true);
+    setTimeout(() => setIsCleaningAnimation(false), 1100);
+    if (wasDailyClean) {
+      setRating(r => Math.min(5.0, parseFloat((r + 0.1).toFixed(1))));
+    }
+    addLog(`🧹 Städade servicehuset (${cost.toLocaleString()} kr) — nu skinande rent och fräscht!`, 'success');
+    soundFX.playCash();
   };
 
   // Buy Marketing Campaign
@@ -2309,8 +2414,114 @@ export default function App() {
     };
   };
 
-  // Next day transition
-  const handleNextDay = () => {
+  // Evening Pub Brawl Problem Generator (shown BEFORE morning transition as an evening event!)
+  const createPubBrawlProblem = (): GuestProblem => {
+    const pPub = PROBLEM_TRANSLATIONS.pub_brawl?.[language] || PROBLEM_TRANSLATIONS.pub_brawl.sv;
+
+    const wrapEveningOption = (
+      opt: { text: string; cost: number; effectDescription: string; resolve: () => void },
+      pubClosedForEvening: boolean
+    ) => ({
+      ...opt,
+      resolve: () => {
+        if (opt.cost > 0 && moneyRef.current < opt.cost) {
+          notifyInsufficientFunds(opt.cost, 'problem');
+          return;
+        }
+        setProblemWarning(null);
+        setInsufficientFundsWarning(null);
+        opt.resolve();
+        setStats(s => ({ ...s, problemsSolved: s.problemsSolved + 1 }));
+        setCurrentProblem(null);
+        setPendingNextDayAfterEvening({ pubClosedForEvening });
+        soundFX.playCash();
+      }
+    });
+
+    return {
+      id: `pub_brawl_${Date.now()}`,
+      sceneKey: 'pub_brawl',
+      icon: '🍺',
+      title: pPub.title,
+      description: pPub.description,
+      isEveningEvent: true,
+      options: [
+        wrapEveningOption(
+          {
+            text: pPub.optAText,
+            cost: 400,
+            effectDescription: pPub.optAEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 400);
+              setMoney(m => Math.max(0, m - 400));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.25).toFixed(1))));
+              setProblemResultMsg(pPub.optASuccessMsg);
+              addLog(`🛡️ ${pPub.optASuccessMsg}`, 'success');
+            }
+          },
+          false
+        ),
+        wrapEveningOption(
+          {
+            text: pPub.optBText,
+            cost: 150,
+            effectDescription: pPub.optBEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 150);
+              setMoney(m => Math.max(0, m - 150));
+              const success = Math.random() < 0.65;
+              if (success) {
+                setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
+                setProblemResultMsg(pPub.optBResultMsg);
+                addLog(`🌭 ${pPub.optBResultMsg}`, 'success');
+              } else {
+                setRating(r => Math.max(1.0, parseFloat((r - 0.15).toFixed(1))));
+                setProblemResultMsg(pPub.optAFailMsg || pPub.optBResultMsg);
+                addLog(`⚠️ ${pPub.optAFailMsg || pPub.optBResultMsg}`, 'warning');
+              }
+            }
+          },
+          false
+        ),
+        wrapEveningOption(
+          {
+            text: pPub.optCText || 'C: Stäng puben för kvällen (0 kr)',
+            cost: 0,
+            effectDescription: pPub.optCEffect || 'Stoppar bråket gratis, men kvällens pubintäkt uteblir (-0.1 betyg).',
+            resolve: () => {
+              setRating(r => Math.max(1.0, parseFloat((r - 0.1).toFixed(1))));
+              setProblemResultMsg(pPub.optCResultMsg || pPub.optBResultMsg);
+              addLog(`🚪 ${pPub.optCResultMsg || pPub.optBResultMsg}`, 'warning');
+            }
+          },
+          true
+        )
+      ]
+    };
+  };
+
+  // Count adult guests (18+) currently staying on the campsite (strictly excluding children & pets)
+  const countAdultGuests18Plus = (guestList: ActiveGuest[]): number => {
+    return guestList.reduce((sum, g) => {
+      const plot = plots.find(p => p.id === g.plotId);
+      const pType: 'tent' | 'rv' | 'vip' =
+        plot?.type === 'tent' ? 'tent' : plot?.type === 'vip' ? 'vip' : 'rv';
+      const profile = resolveGuestSceneProfile(g, pType);
+      const adults = profile.members.filter(m => m.role === 'adult').length;
+      return sum + adults;
+    }, 0);
+  };
+
+  // Execute the overnight calculation and dawn of the next day
+  const executeNextDayTransition = (opts?: {
+    pubClosedForEvening?: boolean;
+    skipProblemRoll?: boolean;
+    forceRegularProblem?: boolean;
+  }) => {
+    const pubClosedForEvening = opts?.pubClosedForEvening ?? false;
+    const skipProblemRoll = opts?.skipProblemRoll ?? false;
+    const forceRegularProblem = opts?.forceRegularProblem ?? false;
+
     const remainingGuests: ActiveGuest[] = [];
     const newlyDeparted: ActiveGuest[] = [];
 
@@ -2322,26 +2533,6 @@ export default function App() {
       }
     });
 
-    const newCheckoutReviews: GuestReviewItem[] = newlyDeparted.map(g => {
-      let stars = Math.min(5, Math.max(1, Math.round(rating + (Math.random() * 0.6 - 0.3))));
-      const possibleTexts = [
-        "Mysig stämning vid sjön! Hit kommer vi garanterat igen.",
-        "Fint läge och trevlig personal. Rekommenderas starkt!",
-        "Helt okej ställe, men gräset kunde ha varit lite kortare.",
-        "Fantastiskt servicehus och underbar morgonfika i kiosken!",
-        "Lugnt och skönt i tallarna. Fem stjärnor av fem möjliga!"
-      ];
-      return {
-        id: Date.now().toString() + Math.random(),
-        guestName: g.name,
-        rating: stars,
-        text: possibleTexts[Math.floor(Math.random() * possibleTexts.length)],
-        day
-      };
-    });
-
-    setReviewsList(prev => [...newCheckoutReviews, ...prev].slice(0, 50));
-
     let tentPlots = 0;
     let rvPlots = 0;
     let serviceCount = 0;
@@ -2349,6 +2540,7 @@ export default function App() {
     let saunaCount = 0;
     let golfCount = 0;
     let restaurantCount = 0;
+    let pubCount = 0;
     let shellfishCount = 0;
     let spaCount = 0;
     let vipPlots = 0;
@@ -2366,6 +2558,7 @@ export default function App() {
       if (p.type === 'sauna') saunaCount++;
       if (p.type === 'golf') golfCount++;
       if (p.type === 'restaurant') restaurantCount++;
+      if (p.type === 'pub') pubCount++;
       if (p.type === 'shellfish') shellfishCount++;
       if (p.type === 'spa') spaCount++;
       if (p.type === 'vip') vipPlots++;
@@ -2380,12 +2573,50 @@ export default function App() {
       }
     });
 
+    const newCheckoutReviews: GuestReviewItem[] = newlyDeparted.map(g => {
+      let stars = Math.min(5, Math.max(1, Math.round(rating + (Math.random() * 0.6 - 0.3))));
+      const possibleTexts = [
+        "Mysig stämning vid sjön! Hit kommer vi garanterat igen.",
+        "Fint läge och trevlig personal. Rekommenderas starkt!",
+        "Helt okej ställe, men gräset kunde ha varit lite kortare.",
+        serviceCount > 0 && serviceDirtDays >= 2
+          ? "Servicehuset behöver verkligen städas – duscharna var inte fräscha!"
+          : "Fantastiskt servicehus och underbar morgonfika i kiosken!",
+        pubCount > 0
+          ? "Härlig kvällsstämning på 18+-puben med kall dryck och trevliga grannar!"
+          : "Lugnt och skönt i tallarna. Fem stjärnor av fem möjliga!"
+      ];
+      return {
+        id: Date.now().toString() + Math.random(),
+        guestName: g.name,
+        rating: stars,
+        text: possibleTexts[Math.floor(Math.random() * possibleTexts.length)],
+        day
+      };
+    });
+
+    setReviewsList(prev => [...newCheckoutReviews, ...prev].slice(0, 50));
+
     const avgGrass = grassPlotCount > 0 ? totalGrass / grassPlotCount : 0;
 
     let ratingMod = 0;
     if (avgGrass > 60) ratingMod = -0.2;
     else if (avgGrass < 20) ratingMod = +0.1;
-    ratingMod += serviceCount * 0.15;
+
+    // Service house cleanliness staircase impact
+    if (serviceCount > 0) {
+      if (serviceDirtDays === 0) {
+        ratingMod += serviceCount * 0.15;
+      } else if (serviceDirtDays === 1) {
+        ratingMod += serviceCount * 0.05;
+      } else if (serviceDirtDays === 2) {
+        ratingMod -= 0.15;
+      } else if (serviceDirtDays === 3) {
+        ratingMod -= 0.3;
+      } else {
+        ratingMod -= 0.5;
+      }
+    }
 
     const currentRating = Math.max(1.0, Math.min(5.0, parseFloat((rating + ratingMod).toFixed(1))));
     setRating(currentRating);
@@ -2451,6 +2682,13 @@ export default function App() {
       if (p.type === 'vip') vipIncome += Math.round(600 * priceMultiplier);
     });
 
+    // Pub (18+) earns strictly from adult guests (18+), capped slightly below Restaurant (1200 kr)
+    const adultGuests18Plus = countAdultGuests18Plus(allCurrentGuests);
+    const pubBonus =
+      !pubClosedForEvening && pubCount > 0 && adultGuests18Plus > 0
+        ? Math.min(950, 350 + adultGuests18Plus * 85) * pubCount
+        : 0;
+
     const kioskBonus = kioskCount * allCurrentGuests.length * 45;
     const saunaBonus = saunaCount * 400;
     const golfBonus = golfCount * 600;
@@ -2461,12 +2699,13 @@ export default function App() {
     const canoeBonus = canoeCount * 300;
     const beachvolleyBonus = beachvolleyCount * 250;
 
-    const rawTotalIncome = tentIncome + rvIncome + vipIncome + kioskBonus + saunaBonus + golfBonus + restaurantBonus + shellfishBonus + spaBonus + pierBonus + canoeBonus + beachvolleyBonus;
+    const rawTotalIncome = tentIncome + rvIncome + vipIncome + kioskBonus + saunaBonus + golfBonus + restaurantBonus + pubBonus + shellfishBonus + spaBonus + pierBonus + canoeBonus + beachvolleyBonus;
     const totalIncome = Math.round(rawTotalIncome * revenueFactor);
 
     const maintenanceCost = currentCampsite.id >= 3 ? Math.round(300 * costFactor) : 0;
     const netIncome = totalIncome - maintenanceCost;
 
+    moneyRef.current = Math.max(0, moneyRef.current + netIncome);
     setMoney(m => Math.max(0, m + netIncome));
     setStats(s => ({
       ...s,
@@ -2486,9 +2725,25 @@ export default function App() {
       };
     }));
 
-    const sampleReviews = newCheckoutReviews.length > 0 
-      ? newCheckoutReviews.map(r => r.text) 
+    // Increment service house dirtiness every day a service house exists
+    const nextDirtDays = serviceCount > 0 ? serviceDirtDays + 1 : 0;
+    setServiceDirtDays(nextDirtDays);
+
+    const sampleReviews = newCheckoutReviews.length > 0
+      ? newCheckoutReviews.map(r => r.text)
+      : serviceCount > 0 && nextDirtDays >= 2
+      ? [`Servicehuset har inte städats på ${nextDirtDays} dagar (kostnad nu: ${getServiceCleanCost(nextDirtDays)} kr).`]
       : ["Lugn och harmonisk natt."];
+
+    const extraNotes: string[] = [];
+    if (maintenanceCost > 0) extraNotes.push(`Underhåll: -${maintenanceCost} kr`);
+    if (pubCount > 0) {
+      if (pubClosedForEvening) extraNotes.push('Pub (18+): stängd ikväll (0 kr)');
+      else extraNotes.push(`Pub (18+): +${pubBonus} kr (${adultGuests18Plus} vuxna)`);
+    }
+    if (serviceCount > 0 && nextDirtDays >= 1) {
+      extraNotes.push(`🧹 Städning servicehus (Dag ${nextDirtDays}): ${getServiceCleanCost(nextDirtDays)} kr`);
+    }
 
     setOvernightSummary({
       income: netIncome,
@@ -2497,18 +2752,21 @@ export default function App() {
       departedCount: newlyDeparted.length,
       reviews: sampleReviews.slice(0, 2),
       morningEventTitle: `Soluppgång på ${currentCampsite.name}`,
-      morningEventDesc: `Fågelkvitter och frisk luft välkomnar dagen. ${maintenanceCost > 0 ? `(Underhållskostnad: -${maintenanceCost} kr)` : ''}`
+      morningEventDesc: `Fågelkvitter och frisk luft välkomnar dagen.${extraNotes.length > 0 ? ` (${extraNotes.join(' · ')})` : ''}`
     });
 
     const nextDay = day + 1;
     addLog(`Dag ${nextDay} gryr på ${currentCampsite.name}. Nettointäkt: ${netIncome} kr (Säsong ${season}).`, 'success');
+    if (serviceCount > 0 && nextDirtDays >= 2) {
+      addLog(`🧹 Servicehuset har gått ${nextDirtDays} dagar utan städning! Städpris nu: ${getServiceCleanCost(nextDirtDays)} kr.`, 'warning');
+    }
     setDay(nextDay);
 
-    // Single ~22% daily roll for random events: never on Day 1, never back-to-back (>= 2 calm days in between)
+    // Single ~22% daily roll for regular problems (skipped if evening pub brawl already rolled/fired)
     const hasBuiltPlots = plots.some(p => p.type !== 'overgrown' && p.type !== 'cleared');
     const daysSinceLastProblem = nextDay - lastProblemDay;
     const isEligibleDayForProblem = day > 1 && nextDay > 2 && daysSinceLastProblem >= 3;
-    if (hasBuiltPlots && isEligibleDayForProblem && Math.random() < 0.22) {
+    if (forceRegularProblem || (!skipProblemRoll && hasBuiltPlots && isEligibleDayForProblem && Math.random() < 0.22)) {
       setLastProblemDay(nextDay);
       setTimeout(() => {
         setProblemWarning(null);
@@ -2517,6 +2775,42 @@ export default function App() {
         addLog('⚠️ Ett gästproblem har uppstått på campingen!', 'warning');
       }, 1500);
     }
+  };
+
+  // Next day button handler: intercepts FIRST with Evening Pub Brawl if pub exists & event rolls!
+  const handleNextDay = () => {
+    if (currentProblem || pendingNextDayAfterEvening) return;
+
+    const hasPub = plots.some(p => p.type === 'pub');
+    const hasBuiltPlots = plots.some(p => p.type !== 'overgrown' && p.type !== 'cleared');
+    const nextDay = day + 1;
+    const daysSinceLastProblem = nextDay - lastProblemDay;
+    const isEligibleDayForProblem = day > 1 && nextDay > 2 && daysSinceLastProblem >= 3;
+
+    if (hasPub && hasBuiltPlots && isEligibleDayForProblem) {
+      // Exact same 22% daily event frequency as other random events
+      if (Math.random() < 0.22) {
+        // Trigger Evening Pub Brawl BEFORE anything else (same cadence, never back-to-back)
+        const triggerPubBrawl = lastProblemSceneRef.current !== 'pub_brawl' && Math.random() < 0.35;
+        if (triggerPubBrawl) {
+          setLastProblemDay(nextDay);
+          lastProblemSceneRef.current = 'pub_brawl';
+          setSelectedPlotId(null);
+          setOvernightSummary(null);
+          setProblemWarning(null);
+          setCurrentProblem(createPubBrawlProblem());
+          soundFX.playAlert();
+          addLog('🌙 Kvällshändelse: Bråk har brutit ut på campingpuben (18+)!', 'warning');
+          return;
+        }
+        executeNextDayTransition({ pubClosedForEvening: false, forceRegularProblem: true });
+        return;
+      }
+      executeNextDayTransition({ pubClosedForEvening: false, skipProblemRoll: true });
+      return;
+    }
+
+    executeNextDayTransition({ pubClosedForEvening: false });
   };
 
   const selectedPlot = plots.find(p => p.id === selectedPlotId);
@@ -2571,6 +2865,16 @@ export default function App() {
           <div className="absolute text-5xl animate-drive flex items-center gap-2">
             <span>🚜</span>
             <span className="text-xl">🌱🌿🌾✨</span>
+          </div>
+        </div>
+      )}
+
+      {/* Service House Cleaning Animation Overlay */}
+      {isCleaningAnimation && (
+        <div className="fixed inset-0 pointer-events-none z-50 flex items-center justify-center">
+          <div className="bg-white/95 border-2 border-purple-400 rounded-2xl px-5 py-3 shadow-2xl flex items-center gap-2.5 animate-bounce">
+            <span className="text-3xl">🧹</span>
+            <span className="text-sm font-extrabold text-[#1b4332]">Skinande rent servicehus! ✨🫧</span>
           </div>
         </div>
       )}
@@ -3595,9 +3899,10 @@ export default function App() {
                       builtTitle = 'VIP-ställplats';
                       builtBadgeBg = 'bg-cyan-50/95 text-cyan-900 border-yellow-400';
                     } else if (plot.type === 'service') {
+                      const dirtMeta = getServiceDirtMeta(serviceDirtDays);
                       builtEmoji = '🚿';
-                      builtTitle = 'Servicehus & toalett';
-                      builtBadgeBg = 'bg-purple-50/95 text-purple-900 border-purple-400';
+                      builtTitle = `Servicehus & toalett · ${dirtMeta.label}`;
+                      builtBadgeBg = dirtMeta.badgeBg;
                     } else if (plot.type === 'kiosk') {
                       builtEmoji = '🍦';
                       builtTitle = 'Glasskiosk';
@@ -3614,6 +3919,10 @@ export default function App() {
                       builtEmoji = '🍽️';
                       builtTitle = 'Campingrestaurang';
                       builtBadgeBg = 'bg-red-50/95 text-red-900 border-red-400';
+                    } else if (plot.type === 'pub') {
+                      builtEmoji = '🍺';
+                      builtTitle = 'Campingpub (18+)';
+                      builtBadgeBg = 'bg-amber-100/95 text-amber-950 border-amber-500';
                     } else if (plot.type === 'shellfish') {
                       builtEmoji = '🦞';
                       builtTitle = 'Skaldjursrestaurang (Plus)';
@@ -4068,7 +4377,7 @@ export default function App() {
                           </div>
                         )}
 
-                        {!isTerrainEditMode && !isBlockedTerrain && terrain === 'grass' && plot.type !== 'overgrown' && plot.grassLevel > 25 && (
+                        {!isTerrainEditMode && !isBlockedTerrain && terrain === 'grass' && plot.type !== 'overgrown' && plot.type !== 'service' && plot.grassLevel > 25 && (
                           <div
                             className="absolute bottom-0.5 left-1 right-1 z-10 h-1 rounded-full overflow-hidden bg-black/30 pointer-events-none"
                             title={`Gräsnivå: ${plot.grassLevel}%`}
@@ -4079,6 +4388,31 @@ export default function App() {
                             />
                           </div>
                         )}
+
+                        {!isTerrainEditMode && plot.type === 'service' && serviceDirtDays > 0 && (() => {
+                          const dirtMeta = getServiceDirtMeta(serviceDirtDays);
+                          return (
+                            <>
+                              <span
+                                className={`absolute -top-0.5 -right-0.5 z-20 text-[8px] px-1 rounded-full font-bold shadow leading-tight ${
+                                  serviceDirtDays >= 3 ? 'bg-red-600 text-white animate-pulse' : 'bg-amber-500 text-white'
+                                }`}
+                                title={`Servicehus: ${dirtMeta.label} (${getServiceCleanCost(serviceDirtDays)} kr)`}
+                              >
+                                {dirtMeta.emoji}
+                              </span>
+                              <div
+                                className="absolute bottom-0.5 left-1 right-1 z-10 h-1 rounded-full overflow-hidden bg-black/35 pointer-events-none"
+                                title={`Smutsnivå: ${dirtMeta.label}`}
+                              >
+                                <div
+                                  className={`h-full ${dirtMeta.barColor}`}
+                                  style={{ width: `${dirtMeta.barPct}%` }}
+                                />
+                              </div>
+                            </>
+                          );
+                        })()}
 
                         {!isTerrainEditMode && occupant && (
                           <span
@@ -4106,6 +4440,48 @@ export default function App() {
                     setIsReceptionHubOpen(true);
                   }}
                 />
+
+                {/* Fixed "Städa servicehus" button docked at bottom-left on sm+ whenever a Servicehus is built */}
+                {getBuiltCount('service') > 0 && (() => {
+                  const cleanCost = getServiceCleanCost(serviceDirtDays);
+                  const dirtMeta = getServiceDirtMeta(serviceDirtDays);
+                  return (
+                    <div
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onMouseEnter={(e) => {
+                        e.stopPropagation();
+                        setHoveredTerrainPlotId(null);
+                      }}
+                      onTouchStart={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="hidden sm:flex absolute bottom-1 left-1.5 z-30 items-end justify-start"
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCleanServiceHouse();
+                        }}
+                        disabled={isCleaningAnimation || serviceDirtDays === 0}
+                        className={`font-bold px-2.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl shadow-lg border-2 backdrop-blur-xs flex items-center justify-center gap-1.5 text-[11px] sm:text-xs leading-none transition-all whitespace-nowrap ${
+                          serviceDirtDays === 0
+                            ? 'bg-emerald-700/85 text-emerald-50 border-emerald-200/80 cursor-default'
+                            : serviceDirtDays >= 3
+                            ? 'bg-red-700/95 hover:bg-red-800 text-white border-amber-300 animate-pulse cursor-pointer active:scale-[0.98]'
+                            : 'bg-purple-800/95 hover:bg-purple-900 text-white border-purple-200/90 cursor-pointer active:scale-[0.98]'
+                        }`}
+                        title={`Servicehus: ${dirtMeta.label} · Dag 1: 50 kr → Dag 2: 100 kr → Dag 3: 200 kr → Dag 4: 400 kr`}
+                      >
+                        <span>{dirtMeta.emoji}</span>
+                        <span>
+                          {serviceDirtDays === 0
+                            ? 'Servicehus rent'
+                            : `Städa servicehus (${cleanCost} ${t.moneyLabel})`}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })()}
 
                 {/* Fixed "Klipp gräs" button docked inside the bottom-right corner of the game map on sm+ (mobile has full action button directly below the map) */}
                 <div
@@ -4153,6 +4529,7 @@ export default function App() {
                 sauna: { title: bInfo('sauna').name, emoji: '🔥', isRental: false, incomeDesc: bInfo('sauna').incomeDesc },
                 golf: { title: bInfo('golf').name, emoji: '⛳', isRental: false, incomeDesc: bInfo('golf').incomeDesc },
                 restaurant: { title: bInfo('restaurant').name, emoji: '🍽️', isRental: false, incomeDesc: bInfo('restaurant').incomeDesc },
+                pub: { title: bInfo('pub').name, emoji: '🍺', isRental: false, incomeDesc: bInfo('pub').incomeDesc },
                 shellfish: { title: bInfo('shellfish').name, emoji: '🦞', isRental: false, incomeDesc: bInfo('shellfish').incomeDesc },
                 spa: { title: bInfo('spa').name, emoji: '♨️', isRental: false, incomeDesc: bInfo('spa').incomeDesc },
                 pier: { title: bInfo('pier').name, emoji: '🪵', isRental: false, incomeDesc: bInfo('pier').incomeDesc },
@@ -4374,6 +4751,14 @@ export default function App() {
                           {selectedTerrain === 'grass' && (
                             <>
                               {renderBuildButton({
+                                type: 'pub',
+                                emoji: '🍺',
+                                label: bInfo('pub').name,
+                                desc: bInfo('pub').desc,
+                                baseCost: 6800,
+                                activeStyle: 'bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-400'
+                              })}
+                              {renderBuildButton({
                                 type: 'restaurant',
                                 emoji: '🍽️',
                                 label: bInfo('restaurant').name,
@@ -4410,6 +4795,8 @@ export default function App() {
                       const upgradeLimit = upgradeInfo ? getBuildingLimit(upgradeInfo.targetType) : null;
                       const upgradeCount = upgradeInfo ? getBuiltCount(upgradeInfo.targetType) : 0;
                       const isUpgradeMaxed = upgradeLimit !== null && upgradeCount >= upgradeLimit;
+                      const serviceMeta = getServiceDirtMeta(serviceDirtDays);
+                      const serviceCleanCost = getServiceCleanCost(serviceDirtDays);
 
                       return (
                         <div className="flex flex-col gap-2">
@@ -4417,13 +4804,51 @@ export default function App() {
                             plotId={selectedPlot.id}
                             plotType={selectedPlot.type as Exclude<PlotType, 'overgrown' | 'cleared'>}
                             occupant={occupant}
+                            serviceDirtDays={selectedPlot.type === 'service' ? serviceDirtDays : 0}
                           />
 
-                          <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-xs flex flex-col gap-1">
+                          <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-xs flex flex-col gap-1.5">
                             <div className="flex items-center justify-between font-bold text-[#1b4332]">
                               <span>{currentInfo.emoji} {currentInfo.title}</span>
                               <span className="text-[11px] font-semibold text-emerald-700">{currentInfo.incomeDesc}</span>
                             </div>
+
+                            {selectedPlot.type === 'pub' && (
+                              <div className="flex items-center justify-between text-[11px] bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                                <span className="font-bold text-amber-950">🔞 Endast vuxna (18+)</span>
+                                <span className="font-semibold text-amber-800">
+                                  {countAdultGuests18Plus(guests)} vuxna på campingen
+                                </span>
+                              </div>
+                            )}
+
+                            {selectedPlot.type === 'service' && (
+                              <div className="flex flex-col gap-1.5 bg-purple-50/70 border border-purple-200 rounded-lg p-2">
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="text-stone-600 font-semibold">Städstatus:</span>
+                                  <span className={`font-bold ${serviceMeta.textClass}`}>
+                                    {serviceMeta.emoji} {serviceMeta.label}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-stone-500">
+                                  Pristrappa: Dag 1: 50 kr → Dag 2: 100 kr → Dag 3: 200 kr → Dag 4: 400 kr
+                                </div>
+                                {serviceDirtDays > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={handleCleanServiceHouse}
+                                    disabled={isCleaningAnimation}
+                                    className="w-full bg-purple-700 hover:bg-purple-800 active:scale-[0.98] text-white font-bold py-1.5 px-2.5 rounded-lg text-[11px] transition-colors cursor-pointer flex items-center justify-center gap-1"
+                                  >
+                                    <span>🧹 Städa servicehus nu ({serviceCleanCost} {t.moneyLabel})</span>
+                                  </button>
+                                ) : (
+                                  <div className="text-[10px] font-bold text-emerald-700">
+                                    ✨ Nystädat idag — gästerna älskar fräscha duschar!
+                                  </div>
+                                )}
+                              </div>
+                            )}
 
                             {currentInfo.isRental && (
                               <div className="flex items-center justify-between text-[11px]">
@@ -4593,6 +5018,32 @@ export default function App() {
                           <ChevronRight className="w-4 h-4 shrink-0" />
                         </button>
                       </div>
+
+                      {getBuiltCount('service') > 0 && (() => {
+                        const cleanCost = getServiceCleanCost(serviceDirtDays);
+                        const dirtMeta = getServiceDirtMeta(serviceDirtDays);
+                        return (
+                          <button
+                            type="button"
+                            onClick={handleCleanServiceHouse}
+                            disabled={isCleaningAnimation || serviceDirtDays === 0}
+                            className={`w-full font-bold px-3 py-2.5 rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs transition-all ${
+                              serviceDirtDays === 0
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-default'
+                                : serviceDirtDays >= 3
+                                ? 'bg-red-700 hover:bg-red-800 text-white animate-pulse cursor-pointer active:scale-[0.98]'
+                                : 'bg-purple-700 hover:bg-purple-800 text-white cursor-pointer active:scale-[0.98]'
+                            }`}
+                          >
+                            <span>{dirtMeta.emoji}</span>
+                            <span>
+                              {serviceDirtDays === 0
+                                ? 'Servicehuset är skinande rent idag'
+                                : `Städa servicehus · Dag ${serviceDirtDays} (${cleanCost} ${t.moneyLabel})`}
+                            </span>
+                          </button>
+                        );
+                      })()}
 
                       {nextCampsite && canAdvanceToNextCampsite && (
                         <button
@@ -5321,11 +5772,19 @@ export default function App() {
             {/* Header + Custom Animated Mini-Scene */}
             <div className="flex flex-col gap-3">
               <div className="flex items-center gap-3">
-                <div className="text-2xl sm:text-3xl w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0 shadow-xs">
+                <div className={`text-2xl sm:text-3xl w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 shadow-xs ${
+                  currentProblem.isEveningEvent
+                    ? 'bg-indigo-950 border-amber-400 text-amber-300'
+                    : 'bg-amber-50 border-amber-200'
+                }`}>
                   {currentProblem.icon}
                 </div>
                 <div className="flex flex-col min-w-0">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700">{t.problemModalHeader}</span>
+                  <span className={`text-[10px] uppercase font-bold tracking-wider ${
+                    currentProblem.isEveningEvent ? 'text-indigo-700' : 'text-amber-700'
+                  }`}>
+                    {currentProblem.isEveningEvent ? '🌙 Kvällshändelse · Campingpuben (18+)' : t.problemModalHeader}
+                  </span>
                   <h3 className="text-base sm:text-lg font-bold text-[#1b4332] leading-snug">{currentProblem.title}</h3>
                 </div>
               </div>
@@ -5523,6 +5982,42 @@ export default function App() {
                   </div>
                 </div>
               )}
+
+              {currentProblem.sceneKey === 'pub_brawl' && (
+                <div className="relative h-36 rounded-2xl overflow-hidden border-2 border-amber-500/40 bg-gradient-to-b from-[#0b1120] via-[#1e1b4b] to-[#451a03] shadow-inner select-none">
+                  {/* Starry night sky + evening clock */}
+                  <div className="absolute top-2.5 right-5 text-xl">🌙</div>
+                  <div className="absolute top-3 left-4 text-[11px] font-mono font-bold text-amber-200 bg-black/50 px-2 py-0.5 rounded-md border border-amber-400/40">
+                    🌙 Kväll · 22:45 · 18+
+                  </div>
+                  <div className="absolute top-6 left-1/3 text-[10px] text-amber-200/80 animate-pulse">✦</div>
+                  <div className="absolute top-4 right-1/3 text-[10px] text-amber-200/60 animate-pulse">✦</div>
+
+                  {/* Timber Pub Cabin silhouette with glowing windows */}
+                  <div className="absolute bottom-5 left-1/2 -translate-x-1/2 w-52 h-20 bg-[#78350f] border-2 border-amber-900 rounded-t-xl shadow-lg flex flex-col items-center justify-between pt-1.5 pb-2">
+                    <div className="bg-slate-900 text-amber-300 border border-amber-400/70 px-2.5 py-0.5 rounded text-[10px] font-extrabold tracking-wide shadow">
+                      🍺 CAMPINGPUB · 18+
+                    </div>
+                    <div className="flex items-center justify-around w-full px-3">
+                      <div className="w-10 h-8 bg-amber-300/90 border-2 border-amber-100 rounded flex items-center justify-center text-base animate-pulse">
+                        😠
+                      </div>
+                      <div className="flex items-center gap-0.5 text-xl animate-bounce">
+                        <span>💥</span>
+                        <span>🍺</span>
+                      </div>
+                      <div className="w-10 h-8 bg-amber-300/90 border-2 border-amber-100 rounded flex items-center justify-center text-base animate-pulse">
+                        🤬
+                      </div>
+                    </div>
+                  </div>
+                  {/* Floating argument bubbles & dartboard */}
+                  <span className="absolute top-8 left-[22%] text-lg animate-bounce">🗯️</span>
+                  <span className="absolute top-7 right-[22%] text-base animate-bounce" style={{ animationDelay: '0.35s' }}>🎯</span>
+                  {/* Dark lawn */}
+                  <div className="absolute inset-x-0 bottom-0 h-5 bg-emerald-950 border-t border-emerald-800/60" />
+                </div>
+              )}
             </div>
 
             <p className="text-sm text-stone-700 bg-stone-50 p-3.5 rounded-xl border border-stone-200 leading-relaxed">
@@ -5570,15 +6065,27 @@ export default function App() {
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 flex flex-col gap-4 text-center">
             <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl mx-auto">
-              ✨
+              {pendingNextDayAfterEvening ? '🌙' : '✨'}
             </div>
-            <h3 className="text-lg font-bold text-[#1b4332]">Beslut & Utfall</h3>
+            <h3 className="text-lg font-bold text-[#1b4332]">
+              {pendingNextDayAfterEvening ? 'Kvällens utfall på puben' : 'Beslut & Utfall'}
+            </h3>
             <p className="text-sm text-stone-700">{problemResultMsg}</p>
             <button
-              onClick={() => setProblemResultMsg(null)}
-              className="bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-2.5 rounded-xl transition-colors text-sm"
+              onClick={() => {
+                const pending = pendingNextDayAfterEvening;
+                setProblemResultMsg(null);
+                if (pending) {
+                  setPendingNextDayAfterEvening(null);
+                  executeNextDayTransition({
+                    pubClosedForEvening: pending.pubClosedForEvening,
+                    skipProblemRoll: true
+                  });
+                }
+              }}
+              className="bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-2.5 rounded-xl transition-colors text-sm cursor-pointer"
             >
-              Förstått! 👍
+              {pendingNextDayAfterEvening ? 'Fortsätt till nästa morgon ☀️' : 'Förstått! 👍'}
             </button>
           </div>
         </div>

@@ -552,6 +552,40 @@ const FACILITY_VARIANTS: Record<string, Omit<FacilityVariantInfo, 'variantIndex'
       visitors: ['Kocken Astrid', 'Bengt & Barbro', 'Sofia'],
     },
   ],
+  pub: [
+    {
+      headline: 'Trubadurkväll & lokalt hantverksöl (18+)',
+      subline: 'Akustisk gitarr på verandan, skummande sejdlar och glad vuxenstämning i sommarkvällen.',
+      accentColor: '#b45309',
+      secondaryColor: '#fde68a',
+      propTag: '🍺 Endast 18+ · Trubadur',
+      visitors: ['Bartendern Micke', 'Anders & Maria', 'Henrik'],
+    },
+    {
+      headline: 'Campingens stora Pubquiz (18+)',
+      subline: 'Vuxengästerna klurar på 80-talsmusik och geografi runt de mysiga träborden.',
+      accentColor: '#92400e',
+      secondaryColor: '#fef08a',
+      propTag: '🧠 Endast 18+ · Pubquiz',
+      visitors: ['Quizmaster Sara', 'Karin & Olof', 'Willem & Lotte'],
+    },
+    {
+      headline: 'Dartturnering & kall IPA på uteserveringen (18+)',
+      subline: 'Pilarna viner mot darttavlan och vännerna skålar under ljusslingorna.',
+      accentColor: '#78350f',
+      secondaryColor: '#fed7aa',
+      propTag: '🎯 Endast 18+ · Dartkväll',
+      visitors: ['Bartendern Frida', 'Johan & Emma', 'Hermann'],
+    },
+    {
+      headline: 'Skymningsskål & akustisk allsång (18+)',
+      subline: 'Varm pubbelysning, välkylda drycker och skön semesterstämning för vuxna.',
+      accentColor: '#a16207',
+      secondaryColor: '#fde68a',
+      propTag: '🎸 Endast 18+ · Kvällspub',
+      visitors: ['Trubaduren Pelle', 'Lars & Eva', 'Viktor'],
+    },
+  ],
   shellfish: [
     {
       headline: 'Färska havskräftor & räkor direkt från båten',
