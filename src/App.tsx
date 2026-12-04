@@ -32,6 +32,10 @@ import {
 import { GuestSceneProfile, generateRichGuest, resolveGuestSceneProfile } from './data/guestSceneGenerator';
 import { CampsiteSceneViewer } from './components/CampsiteSceneViewer';
 import { MapReceptionOverlay, ReceptionHubModal } from './components/ReceptionBuilding';
+import mapGotlandImg from './assets/images/map_gotland_kalkstensvik_1796421941061.jpg';
+import mapHogaKustenImg from './assets/images/map_hoga_kusten_1796421941078.jpg';
+import mapSiljanImg from './assets/images/map_siljan_dalarna_1796421943726.jpg';
+import mapArefjallenImg from './assets/images/map_arefjallen_fjallresort_1796421941610.jpg';
 import { 
   Scissors, 
   Star, 
@@ -114,6 +118,8 @@ interface CampsiteLevel {
   clearCost: number;
   unlockMoney: number;
   unlockRating: number;
+  finalGoalMoney?: number;
+  finalGoalRating?: number;
   description: string;
   imageEmoji: string;
   isPlus: boolean;
@@ -196,6 +202,58 @@ const DEFAULT_BOHUS_TERRAIN: TerrainType[] = [
   'water', 'water', 'water', 'water', 'water', 'forest', 'forest', 'beach', 'beach', 'forest', 'forest', 'forest', 'water', 'forest', 'forest', 'forest',
   'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'forest', 'forest',
   'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water'
+];
+
+const DEFAULT_GOTLAND_TERRAIN: TerrainType[] = [
+  'water', 'water', 'beach', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'road', 'road', 'forest',
+  'water', 'water', 'beach', 'beach', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'road', 'road', 'forest', 'forest',
+  'water', 'water', 'water', 'beach', 'beach', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'road', 'road', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'beach', 'beach', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'road', 'road', 'forest',
+  'water', 'water', 'water', 'water', 'beach', 'beach', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'road', 'road',
+  'water', 'water', 'water', 'water', 'beach', 'beach', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'beach', 'beach', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'beach', 'beach', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'water', 'beach', 'beach', 'beach', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest',
+  'water', 'water', 'water', 'water', 'water', 'water', 'water', 'beach', 'beach', 'beach', 'grass', 'forest', 'forest', 'forest', 'forest', 'forest'
+];
+
+const DEFAULT_HOGA_KUSTEN_TERRAIN: TerrainType[] = [
+  'forest', 'forest', 'road', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'water', 'water', 'water', 'water',
+  'forest', 'road', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'road', 'road', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'water', 'water',
+  'forest', 'forest', 'forest', 'road', 'road', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'water',
+  'forest', 'forest', 'forest', 'road', 'road', 'road', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'water',
+  'forest', 'forest', 'forest', 'forest', 'forest', 'road', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'water', 'water',
+  'forest', 'forest', 'forest', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'forest', 'beach', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'forest', 'forest', 'grass', 'grass', 'beach', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'forest', 'forest', 'beach', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'forest', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water'
+];
+
+const DEFAULT_SILJAN_TERRAIN: TerrainType[] = [
+  'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'forest', 'forest', 'forest', 'road', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'road', 'road', 'forest', 'grass', 'grass', 'grass', 'grass', 'forest', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'road', 'road', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'water', 'water', 'water', 'water',
+  'forest', 'road', 'road', 'road', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'road', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water', 'water'
+];
+
+const DEFAULT_AREFJALLEN_TERRAIN: TerrainType[] = [
+  'road', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'forest', 'road', 'road', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'forest', 'forest', 'road', 'road', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest', 'forest',
+  'forest', 'forest', 'road', 'road', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest',
+  'forest', 'forest', 'forest', 'road', 'road', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest',
+  'forest', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'forest',
+  'forest', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'beach', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'grass', 'beach', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'grass', 'grass', 'grass', 'beach', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water', 'water',
+  'forest', 'forest', 'forest', 'forest', 'forest', 'beach', 'beach', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water', 'water'
 ];
 
 const TERRAIN_META: Record<TerrainType, { label: string; emoji: string; brushBg: string; overlayTint: string; description: string }> = {
@@ -359,6 +417,72 @@ const CAMPSITES: CampsiteLevel[] = [
     unlockRating: 4.5, 
     description: 'Solsäkra granitklippor, skärgårdsöar och exklusiva havsnära tomter mitt i Bohusläns vackraste kustband.', 
     imageEmoji: '🦞', 
+    isPlus: true,
+    mapUrl: 'https://crazycamper.org'
+  },
+  {
+    id: 7,
+    name: 'Gotlands Kalkstensvik',
+    location: 'Tofta / Visby',
+    cols: 16,
+    rows: 10,
+    backgroundImage: mapGotlandImg,
+    defaultTerrain: DEFAULT_GOTLAND_TERRAIN,
+    clearCost: 1000,
+    unlockMoney: 185000,
+    unlockRating: 4.6,
+    description: 'Solsäker ö-camping vid Gotlands gyllene sandstrand och dramatiska kalkstensraukar med semesterfirare som älskar restaurang, glass och havsbad.',
+    imageEmoji: '🐑',
+    isPlus: true,
+    mapUrl: 'https://crazycamper.org'
+  },
+  {
+    id: 8,
+    name: 'Höga Kusten & Skuleberget',
+    location: 'Höga Kusten',
+    cols: 16,
+    rows: 10,
+    backgroundImage: mapHogaKustenImg,
+    defaultTerrain: DEFAULT_HOGA_KUSTEN_TERRAIN,
+    clearCost: 1150,
+    unlockMoney: 230000,
+    unlockRating: 4.7,
+    description: 'Dramatiska världsarvsberg som stupar rakt ner i havet – vandrare och husbilar söker bastuflotte, pubkvällar och utsikt över skärgårdsfjärden.',
+    imageEmoji: '⛰️',
+    isPlus: true,
+    mapUrl: 'https://crazycamper.org'
+  },
+  {
+    id: 9,
+    name: 'Siljans Stränder & Dalabygden',
+    location: 'Rättvik, Dalarna',
+    cols: 16,
+    rows: 10,
+    backgroundImage: mapSiljanImg,
+    defaultTerrain: DEFAULT_SILJAN_TERRAIN,
+    clearCost: 1300,
+    unlockMoney: 280000,
+    unlockRating: 4.8,
+    description: 'Svensk midsommaridyll vid sjön Siljan med björkdungar, lång brygga, folkmusik och hög efterfrågan på stugor, minigolf och VIP-platser.',
+    imageEmoji: '🐴',
+    isPlus: true,
+    mapUrl: 'https://crazycamper.org'
+  },
+  {
+    id: 10,
+    name: 'Årefjällen & Lapplands Krona',
+    location: 'Åre / Svenska Fjällen',
+    cols: 16,
+    rows: 10,
+    backgroundImage: mapArefjallenImg,
+    defaultTerrain: DEFAULT_AREFJALLEN_TERRAIN,
+    clearCost: 1500,
+    unlockMoney: 340000,
+    unlockRating: 4.9,
+    finalGoalMoney: 420000,
+    finalGoalRating: 5.0,
+    description: 'Finalbanan i svenska fjällvärlden med glittrande fjällsjö, snöklädda toppar och stenhårda krav på Spa, restaurang, pub och femstjärnig service.',
+    imageEmoji: '🏔️',
     isPlus: true,
     mapUrl: 'https://crazycamper.org'
   },
@@ -1174,6 +1298,7 @@ export default function App() {
     m5: false
   });
   const [showVictoryModal, setShowVictoryModal] = useState<boolean>(false);
+  const [completedCampsiteIds, setCompletedCampsiteIds] = useState<number[]>([]);
   const [pendingNextCampsite, setPendingNextCampsite] = useState<CampsiteLevel | null>(null);
   const [goalPopupDismissedSiteId, setGoalPopupDismissedSiteId] = useState<number | null>(null);
   const [hasRestoredSave, setHasRestoredSave] = useState<boolean>(false);
@@ -1234,7 +1359,25 @@ export default function App() {
         if (data.guests) setGuests(data.guests);
         if (data.reviewsList) setReviewsList(data.reviewsList);
         if (data.campaigns) setCampaigns(data.campaigns);
-        if (data.milestones) setMilestones(data.milestones);
+        const validSiteIds = new Set(CAMPSITES.map(c => c.id));
+        const restoredCompleted: number[] = Array.isArray(data.completedCampsiteIds)
+          ? Array.from(
+              new Set<number>(
+                data.completedCampsiteIds.filter(
+                  (id: unknown): id is number => typeof id === 'number' && validSiteIds.has(id)
+                )
+              )
+            ).sort((a, b) => a - b)
+          : Array.from({ length: Math.max(0, loadedSiteId - 1) }, (_, idx) => idx + 1);
+        setCompletedCampsiteIds(restoredCompleted);
+        const restoredAllDone = CAMPSITES.every(site => restoredCompleted.includes(site.id));
+        if (data.milestones) {
+          setMilestones({
+            ...data.milestones,
+            // Never allow season completion flag from earlier saves unless ALL 10 levels were completed
+            m5: Boolean(data.milestones.m5) && restoredAllDone
+          });
+        }
         if (data.achievements) setAchievements(data.achievements);
         if (data.stats) setStats(data.stats);
         if (data.eventLog) setEventLog(data.eventLog);
@@ -1364,12 +1507,12 @@ export default function App() {
 
   // Save to localStorage on change
   useEffect(() => {
-    const data = { day, money, rating, season, currentCampsiteId, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, serviceDirtDays, goalPopupDismissedSiteId };
+    const data = { day, money, rating, season, currentCampsiteId, completedCampsiteIds, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, serviceDirtDays, goalPopupDismissedSiteId };
     localStorage.setItem('campingchefen_save_v6', JSON.stringify(data));
     if (isPlusUnlocked) {
       localStorage.setItem('campingchefen_plus_unlocked', 'true');
     }
-  }, [day, money, rating, season, currentCampsiteId, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, serviceDirtDays, goalPopupDismissedSiteId]);
+  }, [day, money, rating, season, currentCampsiteId, completedCampsiteIds, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, serviceDirtDays, goalPopupDismissedSiteId]);
 
   // Keep refs synced for synchronous drag-painting checks
   const moneyRef = useRef<number>(money);
@@ -1755,8 +1898,23 @@ export default function App() {
     }
   };
 
-  // Start Next Season
+  const lastCampsite = CAMPSITES[CAMPSITES.length - 1];
+  const finalLevelReqMoney = Math.round((lastCampsite.finalGoalMoney ?? 420000) * unlockRequirementMultiplier);
+  const finalLevelReqRating = lastCampsite.finalGoalRating ?? 5.0;
+  const isOnFinalCampsite = currentCampsiteId === lastCampsite.id;
+  const meetsFinalLevelCriteria = isOnFinalCampsite && money >= finalLevelReqMoney && rating >= finalLevelReqRating;
+  const allCampsitesCompletedInSeason = CAMPSITES.every(site => completedCampsiteIds.includes(site.id));
+  const missingCampsitesInSeason = CAMPSITES.filter(site => !completedCampsiteIds.includes(site.id));
+
+  // Start Next Season (strictly requires ALL levels played and every level's criteria fulfilled)
   const handleStartNextSeason = () => {
+    if (!allCampsitesCompletedInSeason) {
+      setInsufficientFundsWarning(
+        `Du måste spela och klara alla ${CAMPSITES.length} campingbanor samt varje banas kriterier innan nästa säsong kan startas! (${completedCampsiteIds.length}/${CAMPSITES.length} klara)`
+      );
+      return;
+    }
+
     const nextSeason = season + 1;
     const cleanTerrains: Record<number, TerrainType[]> = {};
     CAMPSITES.forEach(site => {
@@ -1782,6 +1940,7 @@ export default function App() {
     setMoney(startCap);
     setRating(Math.min(5.0, parseFloat((1.5 + (nextSeason - 1) * 0.2).toFixed(1))));
     setCurrentCampsiteId(1);
+    setCompletedCampsiteIds([]);
     setGuests([]);
     setCampaigns([]);
     setShowVictoryModal(false);
@@ -1793,11 +1952,11 @@ export default function App() {
     setMilestones({ m2: false, m3: false, m4: false, m5: false });
 
     setPlots(createInitialPlotsForCampsite(startingCampsite.cols, startingCampsite.rows, startTerrain));
-    addLog(`🏆 Startade Säsong ${nextSeason} med ${startCap.toLocaleString()} kr i startkassa! Tuffare ekonomi men högre startbetyg.`, 'success');
+    addLog(`🏆 Startade Säsong ${nextSeason} med ${startCap.toLocaleString()} kr i startkassa! Alla ${CAMPSITES.length} banor måste spelas och uppfyllas på nytt.`, 'success');
     soundFX.playCash();
   };
 
-  // Check milestones and achievements
+  // Check milestones, final-level completion, and achievements
   useEffect(() => {
     if (!milestones.m2 && rating >= 2.0) {
       setMilestones(m => ({ ...m, m2: true }));
@@ -1816,10 +1975,26 @@ export default function App() {
       addLog('🏆 Milstolpe nådd: 4.0 ⭐ "Sveriges Mysigaste Ställplats"! +2 000 kr i utmärkelsebonus.', 'success');
       soundFX.playCash();
     }
-    if (!milestones.m5 && rating >= 5.0 && currentCampsiteId >= 5) {
+
+    // Mark final campsite (Bana 10) completed ONLY once its own criteria are strictly met
+    if (meetsFinalLevelCriteria && !completedCampsiteIds.includes(lastCampsite.id)) {
+      const updatedCompleted = [...completedCampsiteIds, lastCampsite.id].sort((a, b) => a - b);
+      setCompletedCampsiteIds(updatedCompleted);
+      const nowAllDone = CAMPSITES.every(site => updatedCompleted.includes(site.id));
+      if (!nowAllDone) {
+        const remainingCount = CAMPSITES.length - updatedCompleted.length;
+        addLog(
+          `✅ Finalbanan ${lastCampsite.name} uppfylld! Det återstår fortfarande ${remainingCount} bana(or) som måste spelas och klaras innan Säsong ${season} är helt avslutad.`,
+          'info'
+        );
+      }
+    }
+
+    // Season completion triggers ONLY when ALL 10 levels have been played and fulfilled (never early!)
+    if (!milestones.m5 && allCampsitesCompletedInSeason) {
       setMilestones(m => ({ ...m, m5: true }));
       setShowVictoryModal(true);
-      addLog('🏆 Milstolpe nådd: 5.0 ⭐ på Fjällresorten! Säsongen är klar.', 'success');
+      addLog(`🏆 Alla ${CAMPSITES.length} campingbanor är avklarade och uppfyllda! Säsong ${season} är klar.`, 'success');
       soundFX.playCash();
     }
 
@@ -1836,7 +2011,7 @@ export default function App() {
       if (ach.id === 'expansion' && currentCampsiteId > 1) shouldUnlock = true;
       return shouldUnlock ? { ...ach, unlocked: true } : ach;
     }));
-  }, [plots, rating, money, stats, milestones, currentCampsiteId, season]);
+  }, [plots, rating, money, stats, milestones, currentCampsiteId, season, meetsFinalLevelCriteria, completedCampsiteIds, allCampsitesCompletedInSeason, lastCampsite.id, lastCampsite.name]);
 
   // Toggle sound
   const toggleSound = () => {
@@ -1883,16 +2058,41 @@ export default function App() {
     showVictoryModal
   ]);
 
-  // Switch / Expand Campsite (Strict step-by-step progression: 1 -> 2 -> 3 -> 4 -> 5 -> 6)
+  // Switch / Expand Campsite (Strict step-by-step progression: 1 -> 2 -> 3 -> ... -> 10)
   const handleSwitchCampsite = (targetId: number) => {
     const target = CAMPSITES.find(c => c.id === targetId);
     if (!target) return;
 
+    const isMissingEarlierSite = target.id < currentCampsiteId && !completedCampsiteIds.includes(target.id);
+    if (isMissingEarlierSite) {
+      // Allow playing an earlier uncompleted level (e.g. after Admin jump) so all 10 levels can be fulfilled
+      const freshGrid = resolveCampsiteGrid(target);
+      try {
+        localStorage.removeItem(getSiteGridStorageKey(target.id));
+      } catch (e) {}
+      activeTerrainRef.current = freshGrid.terrain;
+      setTerrainBySite(prev => ({ ...prev, [target.id]: freshGrid.terrain }));
+      const startCap = calculateNextLevelStartingCapital(target, season, isPlusUnlocked);
+      moneyRef.current = startCap;
+      setMoney(startCap);
+      setRating(1.5);
+      setCurrentCampsiteId(target.id);
+      setGuests([]);
+      setCampaigns([]);
+      setPlots(createInitialPlotsForCampsite(freshGrid.cols, freshGrid.rows, freshGrid.terrain));
+      setSelectedPlotId(null);
+      setGoalPopupDismissedSiteId(null);
+      setServiceDirtDays(0);
+      setActiveTab('camping');
+      addLog(`🗺️ Hoppade tillbaka till oavklarad bana ${target.id}: ${target.name}. Alla banors kriterier måste uppfyllas!`, 'info');
+      return;
+    }
+
     if (target.id !== currentCampsiteId + 1) {
       const prevSite = CAMPSITES.find(c => c.id === target.id - 1);
       setInsufficientFundsWarning(
-        target.id <= currentCampsiteId
-          ? 'Denna camping är redan avklarad!'
+        completedCampsiteIds.includes(target.id)
+          ? 'Denna camping är redan avklarad under denna säsong!'
           : `🔒 Klara ${prevSite ? prevSite.name : 'föregående bana'} först för att låsa upp!`
       );
       return;
@@ -1921,6 +2121,17 @@ export default function App() {
       setShowPlusModal(true);
       return;
     }
+
+    const reqMoney = Math.round(target.unlockMoney * unlockRequirementMultiplier);
+    if (money < reqMoney || rating < target.unlockRating) {
+      setPendingNextCampsite(null);
+      setInsufficientFundsWarning(`Du uppfyller inte kraven för ${target.name}! Kräver ${reqMoney.toLocaleString()} kr och ${target.unlockRating} ⭐.`);
+      return;
+    }
+
+    // Record the just-finished campsite as fulfilled in this season
+    const finishedSiteId = currentCampsiteId;
+    setCompletedCampsiteIds(prev => (prev.includes(finishedSiteId) ? prev : [...prev, finishedSiteId].sort((a, b) => a - b)));
 
     // Always initialize newly unlocked campsite from its own clean original map
     const freshGrid = resolveCampsiteGrid(target);
@@ -1954,7 +2165,7 @@ export default function App() {
     setSelectedPlotId(null);
     setStats(s => ({ ...s, campsitesUnlocked: Math.max(s.campsitesUnlocked, target.id) }));
     addLog(
-      `🗺️ Köpte ${target.name} (${target.location})! Ny start med ${nextStartCap.toLocaleString()} kr i startkassa och 1.5 ⭐.`,
+      `🗺️ Klarade Bana ${finishedSiteId} och köpte ${target.name} (${target.location})! Ny start med ${nextStartCap.toLocaleString()} kr i startkassa och 1.5 ⭐.`,
       'success'
     );
     setPendingNextCampsite(null);
@@ -3625,8 +3836,9 @@ export default function App() {
 
       {/* Slimmed Green Status Bar: Responsive Wrap Safe (Dag/Säsong, Kassa, Betyg) */}
       <div className="bg-[#1b4332] text-white px-3 py-1.5 shadow-sm shrink-0">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between sm:justify-center gap-x-3 gap-y-0.5 sm:gap-10 text-xs sm:text-sm font-bold tabular-nums">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between sm:justify-center gap-x-3 gap-y-0.5 sm:gap-8 text-xs sm:text-sm font-bold tabular-nums">
           <span className="whitespace-nowrap">📅 {t.dayLabel} {day} · {t.seasonLabel} {season}</span>
+          <span className="whitespace-nowrap">🗺️ Bana {currentCampsite.id}/{CAMPSITES.length}</span>
           <span className="whitespace-nowrap">💰 {money.toLocaleString()} {t.moneyLabel}</span>
           <span className="whitespace-nowrap">⭐ {rating.toFixed(1)}</span>
         </div>
@@ -3842,6 +4054,21 @@ export default function App() {
                       className="bg-gradient-to-r from-amber-400 via-yellow-400 to-emerald-500 hover:from-amber-500 hover:to-emerald-600 text-stone-950 px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-amber-300 shadow-sm cursor-pointer flex items-center gap-1 animate-pulse"
                     >
                       <span>🚀 {t.nextCampsite}</span>
+                    </button>
+                  )}
+                  {isOnFinalCampsite && !allCampsitesCompletedInSeason && (
+                    <span className="text-[11px] font-bold text-[#1b4332] bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-lg tabular-nums">
+                      🎯 Finalmål: {finalLevelReqMoney.toLocaleString()} {t.moneyLabel} · {finalLevelReqRating.toFixed(1)} ⭐
+                      {missingCampsitesInSeason.length > 1 ? ` (${completedCampsiteIds.length}/${CAMPSITES.length} banor klara)` : ''}
+                    </span>
+                  )}
+                  {allCampsitesCompletedInSeason && (
+                    <button
+                      type="button"
+                      onClick={() => setShowVictoryModal(true)}
+                      className="bg-gradient-to-r from-amber-400 to-emerald-500 hover:from-amber-500 hover:to-emerald-600 text-stone-950 px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-amber-300 shadow-sm cursor-pointer flex items-center gap-1"
+                    >
+                      <span>🏆 Starta Säsong {season + 1}</span>
                     </button>
                   )}
                   <div className="hidden xl:flex items-center gap-2 text-[11px] text-stone-600">
@@ -5390,39 +5617,55 @@ export default function App() {
 
         {activeTab === 'map' && (
           <div className="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 flex flex-col gap-6">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#d8f3dc] text-[#1b4332] flex items-center justify-center text-xl">
                   🗺️
                 </div>
                 <div>
                   <h2 className="text-lg font-bold text-[#1b4332]">Sverigekarta: Alla {CAMPSITES.length} Campingbanor (Säsong {season})</h2>
-                  <p className="text-xs text-stone-500">Köp loss och flytta till större anläggningar när du uppfyller kraven</p>
+                  <p className="text-xs text-stone-500">
+                    Avklarade denna säsong: <strong className="text-[#1b4332] tabular-nums">{completedCampsiteIds.length}/{CAMPSITES.length}</strong> · Alla banor och varje banas kriterier måste uppfyllas innan nästa säsong
+                  </p>
                 </div>
               </div>
-              {!isPlusUnlocked && (
-                <button
-                  onClick={() => setShowPlusModal(true)}
-                  className="bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-1.5"
-                >
-                  <Crown className="w-4 h-4 fill-stone-950" />
-                  <span>Lås upp Nivå 4 & 5 (Plus)</span>
-                </button>
-              )}
+              <div className="flex items-center gap-2 flex-wrap">
+                {allCampsitesCompletedInSeason && (
+                  <button
+                    type="button"
+                    onClick={() => setShowVictoryModal(true)}
+                    className="bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4 text-yellow-300" />
+                    <span>Starta Säsong {season + 1}</span>
+                  </button>
+                )}
+                {!isPlusUnlocked && (
+                  <button
+                    onClick={() => setShowPlusModal(true)}
+                    className="bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold px-4 py-2 rounded-xl text-xs shadow flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Crown className="w-4 h-4 fill-stone-950" />
+                    <span>Lås upp Bana 4–{CAMPSITES.length} (Plus)</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {CAMPSITES.map(campsite => {
                 const isCurrent = campsite.id === currentCampsiteId;
-                const isCompleted = campsite.id < currentCampsiteId;
+                const isCompleted = completedCampsiteIds.includes(campsite.id);
                 const isNextInSequence = campsite.id === currentCampsiteId + 1;
+                const isMissingEarlierSite = campsite.id < currentCampsiteId && !isCompleted;
                 const isLockedBySequence = campsite.id > currentCampsiteId + 1;
                 const prevCampsite = CAMPSITES.find(c => c.id === campsite.id - 1);
                 const reqMoney = Math.round(campsite.unlockMoney * unlockRequirementMultiplier);
                 const meetsGoal = money >= reqMoney && rating >= campsite.unlockRating;
                 const needsPlus = campsite.isPlus && !isPlusUnlocked;
                 const canAdvanceHere = isNextInSequence && meetsGoal && !needsPlus;
-                const isLockedCard = !isCurrent && !isCompleted && !canAdvanceHere;
+                const isFinalSite = campsite.id === lastCampsite.id;
+                const isLockedCard = !isCurrent && !isCompleted && !canAdvanceHere && !isMissingEarlierSite;
 
                 return (
                   <div
@@ -5434,7 +5677,9 @@ export default function App() {
                           ? 'bg-emerald-50/40 border-emerald-200'
                           : canAdvanceHere
                             ? 'bg-amber-50/40 border-emerald-400 shadow-sm'
-                            : 'bg-stone-100/75 border-stone-200 opacity-85'
+                            : isMissingEarlierSite
+                              ? 'bg-amber-50/60 border-amber-300 shadow-xs'
+                              : 'bg-stone-100/75 border-stone-200 opacity-85'
                     }`}
                   >
                     <div className="flex flex-col gap-2">
@@ -5460,7 +5705,7 @@ export default function App() {
                             {t.activeCampsiteBadge}
                           </span>
                         )}
-                        {isCompleted && (
+                        {isCompleted && !isCurrent && (
                           <span className="bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold px-3 py-1 rounded-full shrink-0">
                             {t.completedCampsiteBadge}
                           </span>
@@ -5484,6 +5729,12 @@ export default function App() {
                         </div>
                       )}
 
+                      {isMissingEarlierSite && (
+                        <div className="mt-1 bg-amber-100/80 border border-amber-300 rounded-xl p-2.5 text-xs font-semibold text-amber-950">
+                          ⚠️ Oavklarad bana – måste spelas och uppfyllas för att klara Säsong {season}.
+                        </div>
+                      )}
+
                       <a
                         href={campsite.mapUrl}
                         target="_blank"
@@ -5496,10 +5747,21 @@ export default function App() {
 
                     <div className="flex items-center justify-between gap-2 pt-3 border-t border-stone-200 text-xs">
                       <div className="flex flex-col gap-0.5">
-                        <span className="text-stone-500">{t.unlockRequirements}</span>
-                        <span className="font-bold text-[#1b4332]">
-                          {campsite.unlockMoney === 0 ? t.startCampsiteBadge : `${reqMoney.toLocaleString()} ${t.moneyLabel} & ${campsite.unlockRating} ⭐`}
+                        <span className="text-stone-500">
+                          {isFinalSite && isCurrent ? 'Finalbanans slutmål' : t.unlockRequirements}
                         </span>
+                        <span className="font-bold text-[#1b4332] tabular-nums">
+                          {isFinalSite && isCurrent
+                            ? `${finalLevelReqMoney.toLocaleString()} ${t.moneyLabel} & ${finalLevelReqRating.toFixed(1)} ⭐`
+                            : campsite.unlockMoney === 0
+                              ? t.startCampsiteBadge
+                              : `${reqMoney.toLocaleString()} ${t.moneyLabel} & ${campsite.unlockRating} ⭐`}
+                        </span>
+                        {isFinalSite && !isCurrent && (
+                          <span className="text-[11px] text-amber-800 font-semibold tabular-nums">
+                            Slutmål på banan: {finalLevelReqMoney.toLocaleString()} {t.moneyLabel} & {finalLevelReqRating.toFixed(1)} ⭐
+                          </span>
+                        )}
                       </div>
 
                       {!isCurrent && !isCompleted && (
@@ -5509,6 +5771,13 @@ export default function App() {
                             className="bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-bold py-2 px-4 rounded-xl text-xs transition-colors shadow-xs cursor-pointer shrink-0"
                           >
                             🚀 {t.nextCampsite}
+                          </button>
+                        ) : isMissingEarlierSite ? (
+                          <button
+                            onClick={() => handleSwitchCampsite(campsite.id)}
+                            className="bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold py-2 px-4 rounded-xl text-xs transition-colors shadow-xs cursor-pointer shrink-0"
+                          >
+                            ▶️ Spela bana
                           </button>
                         ) : isNextInSequence && needsPlus ? (
                           <button
@@ -5819,7 +6088,7 @@ export default function App() {
                   <span>{milestones.m4 ? '✅ Klar' : '🔒 Låst'}</span>
                 </div>
                 <div className={`p-3 rounded-xl border flex items-center justify-between ${milestones.m5 ? 'bg-[#d8f3dc]/60 border-[#588157]' : 'bg-white opacity-60'}`}>
-                  <span>5.0 ⭐ på Fjällresorten (Säsongsklarering)</span>
+                  <span>Alla {CAMPSITES.length} banor + 5.0 ⭐ på Finalbanan (Säsongsklarering)</span>
                   <span>{milestones.m5 ? '✅ Klar' : '🔒 Låst'}</span>
                 </div>
               </div>
@@ -6625,8 +6894,8 @@ export default function App() {
         );
       })()}
 
-      {/* Victory Modal */}
-      {(showVictoryModal || milestones.m5) && (
+      {/* Victory Modal (only shown once ALL 10 levels have been played and fulfilled) */}
+      {showVictoryModal && allCampsitesCompletedInSeason && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
           <div className="bg-white rounded-3xl max-w-lg w-full p-8 shadow-2xl border-4 border-yellow-400 flex flex-col gap-6 text-center">
             <div className="w-20 h-20 rounded-full bg-yellow-100 text-yellow-600 flex items-center justify-center text-4xl mx-auto shadow-inner">
@@ -6635,7 +6904,7 @@ export default function App() {
             <div className="flex flex-col gap-2">
               <h2 className="text-2xl font-bold text-[#1b4332]">Grattis! Du har byggt upp Sveriges främsta campingkedja!</h2>
               <p className="text-sm text-stone-600">
-                Fjällresorten har nått 5.0 ⭐ och du har erövrat alla svenska campingpärlor under Säsong {season}.
+                Du har spelat och uppfyllt kriterierna på alla {CAMPSITES.length} svenska campingbanor inklusive {lastCampsite.name} under Säsong {season}.
               </p>
             </div>
             <div className="flex flex-col gap-3">
@@ -6649,14 +6918,14 @@ export default function App() {
               </a>
               <button
                 onClick={handleStartNextSeason}
-                className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-3.5 rounded-xl shadow transition-colors text-sm flex items-center justify-center gap-2"
+                className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-3.5 rounded-xl shadow transition-colors text-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 text-yellow-300" />
                 <span>Starta nästa säsong (Tuffare ekonomi & högre sparmål)</span>
               </button>
               <button
                 onClick={() => setShowVictoryModal(false)}
-                className="text-stone-500 hover:text-stone-700 text-xs font-semibold py-2"
+                className="text-stone-500 hover:text-stone-700 text-xs font-semibold py-2 cursor-pointer"
               >
                 Fortsätt spela i nuvarande säsong
               </button>

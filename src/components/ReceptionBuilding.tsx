@@ -62,7 +62,7 @@ export interface ReceptionMilestonesData {
   m5: boolean;
 }
 
-// Non-buildable entrance road / forest coordinates on each of the 6 campsites (16x10 grid).
+// Non-buildable entrance road / forest coordinates on each of the 10 campsites (16x10 grid).
 // Carefully verified against each map's terrain array so ZERO grass/beach/water camping plots are covered.
 export const RECEPTION_MAP_POSITIONS: Record<number, { col: number; row: number }> = {
   1: { col: 7.4, row: 0.45 },  // Dals Långed: forest/road entrance above main road
@@ -71,6 +71,10 @@ export const RECEPTION_MAP_POSITIONS: Record<number, { col: number; row: number 
   4: { col: 2.8, row: 0.45 },  // Kosterhavet: road/forest entrance at top-left
   5: { col: 3.8, row: 0.45 },  // Bottenvikens Riviera: road/forest entrance at top
   6: { col: 12.6, row: 2.35 }, // Bohus & Västerhavet: forest entrance above right road
+  7: { col: 11.4, row: 0.45 }, // Gotlands Kalkstensvik: pine forest/road entrance at top-right
+  8: { col: 1.4, row: 0.45 },  // Höga Kusten & Skuleberget: mountain road entrance at top-left
+  9: { col: 2.3, row: 0.45 },  // Siljans Stränder & Dalabygden: birch forest/road entrance at top-left
+  10: { col: 1.6, row: 0.45 }, // Årefjällen & Lapplands Krona: alpine road entrance at top-left
 };
 
 interface MapReceptionOverlayProps {
@@ -558,7 +562,7 @@ export const ReceptionHubModal: React.FC<ReceptionHubModalProps> = ({
                     <span>{milestones.m4 ? '✅ Klar' : '🔒 Låst'}</span>
                   </div>
                   <div className={`p-3 rounded-xl border flex items-center justify-between ${milestones.m5 ? 'bg-[#d8f3dc]/60 border-[#588157]' : 'bg-white opacity-60'}`}>
-                    <span>5.0 ⭐ Säsongsklarering</span>
+                    <span>Alla 10 banor + 5.0 ⭐ (Säsongsklarering)</span>
                     <span>{milestones.m5 ? '✅ Klar' : '🔒 Låst'}</span>
                   </div>
                 </div>
