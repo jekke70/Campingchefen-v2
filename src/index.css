@@ -164,9 +164,173 @@
   animation: reedSway 3.1s ease-in-out infinite;
 }
 
+@keyframes cloudDrift {
+  0% { transform: translateX(-14px); }
+  50% { transform: translateX(18px); }
+  100% { transform: translateX(-14px); }
+}
+
+@keyframes gentleBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes kidBounce {
+  0%, 100% { transform: translateY(0px) scaleY(1); }
+  45% { transform: translateY(-7px) scaleY(1.04); }
+  55% { transform: translateY(-7px) scaleY(1.04); }
+}
+
+@keyframes ballHop {
+  0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+  25% { transform: translate(8px, -14px) rotate(90deg); }
+  50% { transform: translate(16px, 0px) rotate(180deg); }
+  75% { transform: translate(8px, -11px) rotate(270deg); }
+}
+
+@keyframes kiteFloat {
+  0%, 100% { transform: translate(0px, 0px) rotate(-6deg); }
+  50% { transform: translate(7px, -6px) rotate(8deg); }
+}
+
+@keyframes bubbleRise {
+  0% { transform: translate(0px, 6px) scale(0.5); opacity: 0; }
+  25% { opacity: 0.9; }
+  100% { transform: translate(6px, -28px) scale(1.15); opacity: 0; }
+}
+
+@keyframes parasolSway {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+
+@keyframes tailWag {
+  0%, 100% { transform: rotate(-18deg); }
+  50% { transform: rotate(22deg); }
+}
+
+@keyframes flagFlutter {
+  0%, 100% { transform: scaleX(1) skewY(0deg); }
+  50% { transform: scaleX(0.92) skewY(4deg); }
+}
+
+@keyframes windmillSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes volleyballArc {
+  0%, 100% { transform: translate(0px, 0px); }
+  25% { transform: translate(38px, -24px); }
+  50% { transform: translate(76px, 0px); }
+  75% { transform: translate(38px, -22px); }
+}
+
+@keyframes canoeGlide {
+  0%, 100% { transform: translateX(-10px) translateY(0px); }
+  50% { transform: translateX(14px) translateY(-2px); }
+}
+
+@keyframes steamCurl {
+  0% { transform: translateY(4px) scale(0.75); opacity: 0; }
+  35% { opacity: 0.75; }
+  100% { transform: translateY(-20px) scale(1.25); opacity: 0; }
+}
+
+@keyframes noteFloat {
+  0% { transform: translate(0px, 2px) scale(0.8); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translate(8px, -20px) scale(1.1); opacity: 0; }
+}
+
+@keyframes receptionPulse {
+  0%, 100% { box-shadow: 0 2px 10px rgba(27, 67, 50, 0.35); }
+  50% { box-shadow: 0 3px 16px rgba(212, 163, 115, 0.7); }
+}
+
+.animate-cloud-drift {
+  animation: cloudDrift 10s ease-in-out infinite;
+}
+
+.animate-gentle-bob {
+  animation: gentleBob 2.4s ease-in-out infinite;
+}
+
+.animate-kid-bounce {
+  animation: kidBounce 1.3s ease-in-out infinite;
+}
+
+.animate-ball-hop {
+  animation: ballHop 2.2s ease-in-out infinite;
+}
+
+.animate-kite-float {
+  animation: kiteFloat 2.8s ease-in-out infinite;
+}
+
+.animate-bubble-rise {
+  animation: bubbleRise 2.4s ease-out infinite;
+}
+
+.animate-parasol-sway {
+  transform-origin: bottom center;
+  animation: parasolSway 3.6s ease-in-out infinite;
+}
+
+.animate-tail-wag {
+  transform-origin: left center;
+  animation: tailWag 0.45s ease-in-out infinite;
+}
+
+.animate-flag-flutter {
+  transform-origin: left center;
+  animation: flagFlutter 1.8s ease-in-out infinite;
+}
+
+.animate-windmill-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: windmillSpin 4.5s linear infinite;
+}
+
+.animate-volleyball-arc {
+  animation: volleyballArc 2.4s ease-in-out infinite;
+}
+
+.animate-canoe-glide {
+  animation: canoeGlide 4.2s ease-in-out infinite;
+}
+
+.animate-steam-curl {
+  animation: steamCurl 2.2s ease-out infinite;
+}
+
+.animate-note-float {
+  animation: noteFloat 2.4s ease-out infinite;
+}
+
+.animate-reception-pulse {
+  animation: receptionPulse 3.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-water-shimmer,
-  .animate-reed-sway {
+  .animate-reed-sway,
+  .animate-cloud-drift,
+  .animate-gentle-bob,
+  .animate-kid-bounce,
+  .animate-ball-hop,
+  .animate-kite-float,
+  .animate-bubble-rise,
+  .animate-parasol-sway,
+  .animate-tail-wag,
+  .animate-flag-flutter,
+  .animate-windmill-spin,
+  .animate-volleyball-arc,
+  .animate-canoe-glide,
+  .animate-steam-curl,
+  .animate-note-float,
+  .animate-reception-pulse {
     animation: none;
   }
 }

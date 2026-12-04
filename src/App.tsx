@@ -15,6 +15,9 @@ import {
   PROBLEM_TRANSLATIONS,
   BUILDING_TRANSLATIONS
 } from './translations';
+import { GuestSceneProfile, generateRichGuest } from './data/guestSceneGenerator';
+import { CampsiteSceneViewer } from './components/CampsiteSceneViewer';
+import { MapReceptionOverlay, ReceptionHubModal } from './components/ReceptionBuilding';
 import { 
   Scissors, 
   Star, 
@@ -63,6 +66,7 @@ interface ActiveGuest {
   type: GuestType;
   nightsLeft: number;
   plotId: number;
+  scene?: GuestSceneProfile;
 }
 
 interface GuestReviewItem {
@@ -1060,6 +1064,7 @@ export default function App() {
   
   const [selectedPlotId, setSelectedPlotId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<'camping' | 'reception' | 'map' | 'marketing' | 'reviews' | 'stats' | 'achievements' | 'help'>('camping');
+  const [isReceptionHubOpen, setIsReceptionHubOpen] = useState<boolean>(false);
   
   // Modals
   const [currentProblem, setCurrentProblem] = useState<GuestProblem | null>(null);
@@ -2401,13 +2406,14 @@ export default function App() {
     availableTentPlots.forEach((plot, idx) => {
       const occupied = remainingGuests.some(g => g.plotId === plot.id) || newGuestsList.some(g => g.plotId === plot.id);
       if (!occupied && (Math.random() < (currentRating / 5) || newGuestsList.length < totalBonusGuests)) {
-        const names = ['Lars & Eva', 'Johan', 'Sara & Måns', 'Karin', 'Viktor', 'Olof', 'Emma'];
+        const bundle = generateRichGuest('tent');
         newGuestsList.push({
           id: `tent_${day}_${idx}_${Math.random()}`,
-          name: names[Math.floor(Math.random() * names.length)],
-          type: 'tent',
+          name: bundle.displayName,
+          type: bundle.type,
           nightsLeft: Math.floor(Math.random() * 2) + 1,
-          plotId: plot.id
+          plotId: plot.id,
+          scene: bundle.scene
         });
       }
     });
@@ -2415,14 +2421,14 @@ export default function App() {
     availableRvPlots.forEach((plot, idx) => {
       const occupied = remainingGuests.some(g => g.plotId === plot.id) || newGuestsList.some(g => g.plotId === plot.id);
       if (!occupied && (Math.random() < (currentRating / 4.5) || newGuestsList.length < totalBonusGuests)) {
-        const rvNames = ['Familjen Andersson', 'Hermann & Grete', 'Familjen Lindqvist', 'Bengt med husbil', 'Familjen Svensson', 'Göran & Barbro'];
-        const isFamily = Math.random() > 0.5;
+        const bundle = generateRichGuest(plot.type === 'vip' ? 'vip' : 'rv');
         newGuestsList.push({
           id: `rv_${day}_${idx}_${Math.random()}`,
-          name: rvNames[Math.floor(Math.random() * rvNames.length)],
-          type: isFamily ? 'family' : 'rv',
-          nightsLeft: isFamily ? Math.floor(Math.random() * 2) + 2 : Math.floor(Math.random() * 2) + 1,
-          plotId: plot.id
+          name: bundle.displayName,
+          type: bundle.type,
+          nightsLeft: bundle.type === 'family' ? Math.floor(Math.random() * 2) + 2 : Math.floor(Math.random() * 2) + 1,
+          plotId: plot.id,
+          scene: bundle.scene
         });
       }
     });
@@ -4088,6 +4094,19 @@ export default function App() {
                   })()}
                 </div>
 
+                {/* Illustrated Swedish Reception Cottage on every map (placed on road/forest entrance, takes up ZERO camping plots) */}
+                <MapReceptionOverlay
+                  campsiteId={currentCampsite.id}
+                  cols={activeGrid.cols}
+                  rows={activeGrid.rows}
+                  guestCount={guests.length}
+                  isTerrainEditMode={isTerrainEditMode}
+                  onClick={() => {
+                    setSelectedPlotId(null);
+                    setIsReceptionHubOpen(true);
+                  }}
+                />
+
                 {/* Fixed "Klipp gräs" button docked inside the bottom-right corner of the game map on sm+ (mobile has full action button directly below the map) */}
                 <div
                   onMouseDown={(e) => e.stopPropagation()}
@@ -4386,7 +4405,7 @@ export default function App() {
                       );
                     })()}
 
-                    {/* Step 3: Already Built -> Status, Upgrade & Demolish */}
+                    {/* Step 3: Already Built -> Animated GIF-like Scene, Status, Upgrade & Demolish */}
                     {isBuilt && (() => {
                       const upgradeLimit = upgradeInfo ? getBuildingLimit(upgradeInfo.targetType) : null;
                       const upgradeCount = upgradeInfo ? getBuiltCount(upgradeInfo.targetType) : 0;
@@ -4394,6 +4413,12 @@ export default function App() {
 
                       return (
                         <div className="flex flex-col gap-2">
+                          <CampsiteSceneViewer
+                            plotId={selectedPlot.id}
+                            plotType={selectedPlot.type as Exclude<PlotType, 'overgrown' | 'cleared'>}
+                            occupant={occupant}
+                          />
+
                           <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-xs flex flex-col gap-1">
                             <div className="flex items-center justify-between font-bold text-[#1b4332]">
                               <span>{currentInfo.emoji} {currentInfo.title}</span>
@@ -4461,29 +4486,40 @@ export default function App() {
 
               const selectedTerrain: TerrainType | null = selectedPlot ? (activeTerrain[selectedPlot.id] ?? 'grass') : null;
               const terrainInfo = selectedTerrain ? TERRAIN_META[selectedTerrain] : null;
+              const isBuiltSelected = Boolean(
+                selectedPlot && selectedPlot.type !== 'overgrown' && selectedPlot.type !== 'cleared'
+              );
 
               const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
               const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
-              const popW = Math.min(312, vw - 16);
+              const popW = Math.min(isBuiltSelected ? 368 : 312, vw - 16);
               const cellCenterX = popoverRect ? popoverRect.left + popoverRect.width / 2 : vw / 2;
               const bubbleLeft = Math.max(8, Math.min(vw - popW - 8, cellCenterX - popW / 2));
               const arrowOffsetX = Math.max(18, Math.min(popW - 18, cellCenterX - bubbleLeft));
               const spaceAbove = popoverRect ? popoverRect.top - 12 : 240;
               const spaceBelow = popoverRect ? vh - popoverRect.bottom - 12 : 240;
               const openAbove = spaceAbove >= 230 || spaceAbove > spaceBelow;
+              const needsCenteredVert = isBuiltSelected && spaceAbove < 320 && spaceBelow < 320;
               const bubbleStyle: React.CSSProperties | undefined = popoverRect
-                ? openAbove
+                ? needsCenteredVert
+                  ? {
+                      left: `${bubbleLeft}px`,
+                      width: `${popW}px`,
+                      top: `${Math.max(12, Math.min(vh - 440, popoverRect.top - 120))}px`,
+                      maxHeight: `${Math.max(240, vh - 24)}px`
+                    }
+                  : openAbove
                   ? {
                       left: `${bubbleLeft}px`,
                       width: `${popW}px`,
                       bottom: `${Math.max(10, vh - popoverRect.top + 10)}px`,
-                      maxHeight: `${Math.max(160, spaceAbove)}px`
+                      maxHeight: `${Math.max(180, spaceAbove)}px`
                     }
                   : {
                       left: `${bubbleLeft}px`,
                       width: `${popW}px`,
-                      top: `${Math.min(vh - 180, popoverRect.bottom + 10)}px`,
-                      maxHeight: `${Math.max(160, spaceBelow)}px`
+                      top: `${Math.min(vh - 200, popoverRect.bottom + 10)}px`,
+                      maxHeight: `${Math.max(180, spaceBelow)}px`
                     }
                 : undefined;
 
@@ -4663,14 +4699,16 @@ export default function App() {
                         className="hidden sm:flex fixed z-50 bg-white rounded-2xl shadow-2xl border-2 border-[#1b4332]/30 p-3 flex-col gap-2 animate-fade-in"
                       >
                         {/* Pointing Arrow */}
-                        <span
-                          style={{ left: `${arrowOffsetX}px`, transform: 'translateX(-50%) rotate(45deg)' }}
-                          className={`absolute w-3.5 h-3.5 bg-white pointer-events-none ${
-                            openAbove
-                              ? '-bottom-[8px] border-r-2 border-b-2 border-[#1b4332]/30'
-                              : '-top-[8px] border-l-2 border-t-2 border-[#1b4332]/30'
-                          }`}
-                        />
+                        {!needsCenteredVert && (
+                          <span
+                            style={{ left: `${arrowOffsetX}px`, transform: 'translateX(-50%) rotate(45deg)' }}
+                            className={`absolute w-3.5 h-3.5 bg-white pointer-events-none ${
+                              openAbove
+                                ? '-bottom-[8px] border-r-2 border-b-2 border-[#1b4332]/30'
+                                : '-top-[8px] border-l-2 border-t-2 border-[#1b4332]/30'
+                            }`}
+                          />
+                        )}
 
                         {/* Bubble Header */}
                         <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-1.5 shrink-0">
@@ -4866,23 +4904,40 @@ export default function App() {
               {guests.length > 0 ? (
                 <div className="flex flex-col gap-3 max-h-[400px] overflow-y-auto pr-1">
                   {guests.map(g => (
-                    <div key={g.id} className="bg-stone-50 p-3.5 rounded-xl border border-stone-200 flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-[#d8f3dc] text-[#1b4332] flex items-center justify-center text-xl shadow-inner">
+                    <div key={g.id} className="bg-stone-50 p-3.5 rounded-xl border border-stone-200 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-[#d8f3dc] text-[#1b4332] flex items-center justify-center text-xl shadow-inner shrink-0">
                           {g.type === 'tent' ? '⛺' : g.type === 'rv' ? '🚐' : '👨‍👩‍👧‍👦'}
                         </div>
-                        <div>
-                          <h4 className="font-bold text-sm text-[#1b4332]">{g.name}</h4>
-                          <span className="text-xs text-stone-500 capitalize">
-                            {g.type === 'tent' && 'Tältare'}
-                            {g.type === 'rv' && 'Husbilsgäst'}
-                            {g.type === 'family' && 'Barnfamilj'}
+                        <div className="min-w-0">
+                          <h4 className="font-bold text-sm text-[#1b4332] truncate">{g.name}</h4>
+                          <span className="text-xs text-stone-500 block truncate">
+                            {g.scene?.members && g.scene.members.length > 0
+                              ? g.scene.members.map(m => m.name).join(', ')
+                              : g.type === 'tent'
+                                ? 'Tältare'
+                                : g.type === 'rv'
+                                  ? 'Husbilsgäst'
+                                  : 'Barnfamilj'}
                           </span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 text-xs font-semibold bg-white px-2.5 py-1 rounded-lg border border-stone-200">
-                        <Clock className="w-3.5 h-3.5 text-amber-600" />
-                        <span>{g.nightsLeft} {g.nightsLeft === 1 ? 'natt kvar' : 'nätter kvar'}</span>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold bg-white px-2.5 py-1 rounded-lg border border-stone-200">
+                          <Clock className="w-3.5 h-3.5 text-amber-600" />
+                          <span>{g.nightsLeft} {g.nightsLeft === 1 ? 'natt kvar' : 'nätter kvar'}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveTab('camping');
+                            setIsTerrainEditMode(false);
+                            setSelectedPlotId(g.plotId);
+                          }}
+                          className="text-[11px] font-bold text-[#2d6a4f] hover:underline cursor-pointer"
+                        >
+                          Besök ruta #{g.plotId + 1} →
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -6481,6 +6536,31 @@ export default function App() {
           </div>
         </div>
       )}
+      {/* Reception Hub Modal (opened by clicking the Reception building drawn on any map) */}
+      <ReceptionHubModal
+        isOpen={isReceptionHubOpen}
+        onClose={() => setIsReceptionHubOpen(false)}
+        campsiteName={currentCampsite.name}
+        campsiteLocation={currentCampsite.location}
+        season={season}
+        day={day}
+        money={money}
+        rating={rating}
+        costFactor={costFactor}
+        guests={guests}
+        eventLog={eventLog}
+        campaigns={campaigns}
+        reviewsList={reviewsList}
+        stats={stats}
+        milestones={milestones}
+        onBuyCampaign={buyCampaign}
+        onInspectGuestPlot={plotId => {
+          setActiveTab('camping');
+          setIsTerrainEditMode(false);
+          setSelectedPlotId(plotId);
+        }}
+        onOpenFullTab={tab => navigateTab(tab)}
+      />
     </div>
   );
 }
