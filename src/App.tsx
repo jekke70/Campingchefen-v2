@@ -32,6 +32,14 @@ import {
 import { GuestSceneProfile, generateRichGuest, resolveGuestSceneProfile } from './data/guestSceneGenerator';
 import { CampsiteSceneViewer } from './components/CampsiteSceneViewer';
 import { MapReceptionOverlay, ReceptionHubModal } from './components/ReceptionBuilding';
+import { NewspaperModal } from './components/NewspaperModal';
+import { ServiceHouseRequiredModal } from './components/ServiceHouseRequiredModal';
+import {
+  NewspaperArticle,
+  createServiceScandalArticle,
+  createServiceApologyArticle,
+  pickCompetitorPlusArticle
+} from './data/newspaperArticles';
 import mapGotlandImg from './assets/images/map_gotland_kalkstensvik_1796421941061.jpg';
 import mapHogaKustenImg from './assets/images/map_hoga_kusten_1796421941078.jpg';
 import mapSiljanImg from './assets/images/map_siljan_dalarna_1796421943726.jpg';
@@ -565,7 +573,17 @@ type ProblemSceneKey =
   | 'wifi'
   | 'sewage'
   | 'grill'
-  | 'pub_brawl';
+  | 'pub_brawl'
+  | 'moose'
+  | 'wasp_nest'
+  | 'food_critic'
+  | 'karaoke_noise'
+  | 'lost_drone'
+  | 'water_pressure'
+  | 'ice_cream_freezer'
+  | 'berry_festival'
+  | 'seagull_raid'
+  | 'solar_storm';
 
 interface GuestProblem {
   id: string;
@@ -1287,10 +1305,18 @@ export default function App() {
   
   // Modals & daily chores
   const [serviceDirtDays, setServiceDirtDays] = useState<number>(0);
+  const [serviceLostRating, setServiceLostRating] = useState<number>(0);
+  const [serviceScandalPublished, setServiceScandalPublished] = useState<boolean>(false);
+  const [consecutiveEmptyDays, setConsecutiveEmptyDays] = useState<number>(1);
+  const [lastCompetitorArticleDay, setLastCompetitorArticleDay] = useState<number>(0);
+  const [seenCompetitorArticleIds, setSeenCompetitorArticleIds] = useState<string[]>([]);
+  const [activeNewspaper, setActiveNewspaper] = useState<NewspaperArticle | null>(null);
+  const [showServiceRequiredSign, setShowServiceRequiredSign] = useState<boolean>(false);
   const [isCleaningAnimation, setIsCleaningAnimation] = useState<boolean>(false);
   const [pendingNextDayAfterEvening, setPendingNextDayAfterEvening] = useState<{ pubClosedForEvening: boolean } | null>(null);
   const [currentProblem, setCurrentProblem] = useState<GuestProblem | null>(null);
   const lastProblemSceneRef = useRef<ProblemSceneKey | null>(null);
+  const recentProblemScenesRef = useRef<ProblemSceneKey[]>([]);
   const [problemResultMsg, setProblemResultMsg] = useState<string | null>(null);
   const [overnightSummary, setOvernightSummary] = useState<{
     income: number;
@@ -1395,6 +1421,22 @@ export default function App() {
         if (data.eventLog) setEventLog(data.eventLog);
         if (typeof data.lastProblemDay === 'number') setLastProblemDay(data.lastProblemDay);
         if (typeof data.serviceDirtDays === 'number') setServiceDirtDays(Math.max(0, data.serviceDirtDays));
+        if (typeof data.serviceLostRating === 'number') setServiceLostRating(Math.max(0, data.serviceLostRating));
+        if (typeof data.serviceScandalPublished === 'boolean') setServiceScandalPublished(data.serviceScandalPublished);
+        if (typeof data.consecutiveEmptyDays === 'number') {
+          setConsecutiveEmptyDays(Math.max(0, data.consecutiveEmptyDays));
+        } else if (Array.isArray(data.guests)) {
+          setConsecutiveEmptyDays(data.guests.length > 0 ? 0 : 1);
+        }
+        if (typeof data.lastCompetitorArticleDay === 'number') {
+          setLastCompetitorArticleDay(Math.max(0, data.lastCompetitorArticleDay));
+        }
+        if (Array.isArray(data.seenCompetitorArticleIds)) {
+          setSeenCompetitorArticleIds(data.seenCompetitorArticleIds.filter((x: unknown): x is string => typeof x === 'string'));
+        }
+        if (Array.isArray(data.recentProblemScenes)) {
+          recentProblemScenesRef.current = data.recentProblemScenes.filter((x: unknown): x is ProblemSceneKey => typeof x === 'string');
+        }
         if (typeof data.goalPopupDismissedSiteId === 'number' || data.goalPopupDismissedSiteId === null) {
           setGoalPopupDismissedSiteId(data.goalPopupDismissedSiteId ?? null);
         }
@@ -1519,12 +1561,61 @@ export default function App() {
 
   // Save to localStorage on change
   useEffect(() => {
-    const data = { day, money, rating, season, currentCampsiteId, completedCampsiteIds, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, serviceDirtDays, goalPopupDismissedSiteId };
+    const data = {
+      day,
+      money,
+      rating,
+      season,
+      currentCampsiteId,
+      completedCampsiteIds,
+      isPlusUnlocked,
+      plots,
+      guests,
+      reviewsList,
+      campaigns,
+      milestones,
+      achievements,
+      stats,
+      eventLog,
+      lastProblemDay,
+      serviceDirtDays,
+      serviceLostRating,
+      serviceScandalPublished,
+      consecutiveEmptyDays,
+      lastCompetitorArticleDay,
+      seenCompetitorArticleIds,
+      recentProblemScenes: recentProblemScenesRef.current,
+      goalPopupDismissedSiteId
+    };
     localStorage.setItem('campingchefen_save_v6', JSON.stringify(data));
     if (isPlusUnlocked) {
       localStorage.setItem('campingchefen_plus_unlocked', 'true');
     }
-  }, [day, money, rating, season, currentCampsiteId, completedCampsiteIds, isPlusUnlocked, plots, guests, reviewsList, campaigns, milestones, achievements, stats, eventLog, lastProblemDay, serviceDirtDays, goalPopupDismissedSiteId]);
+  }, [
+    day,
+    money,
+    rating,
+    season,
+    currentCampsiteId,
+    completedCampsiteIds,
+    isPlusUnlocked,
+    plots,
+    guests,
+    reviewsList,
+    campaigns,
+    milestones,
+    achievements,
+    stats,
+    eventLog,
+    lastProblemDay,
+    serviceDirtDays,
+    serviceLostRating,
+    serviceScandalPublished,
+    consecutiveEmptyDays,
+    lastCompetitorArticleDay,
+    seenCompetitorArticleIds,
+    goalPopupDismissedSiteId
+  ]);
 
   // Keep refs synced for synchronous drag-painting checks
   const moneyRef = useRef<number>(money);
@@ -1883,6 +1974,11 @@ export default function App() {
     setCurrentProblem(null);
     setPendingNextDayAfterEvening(null);
     setServiceDirtDays(0);
+    setServiceLostRating(0);
+    setServiceScandalPublished(false);
+    setConsecutiveEmptyDays(1);
+    setActiveNewspaper(null);
+    setShowServiceRequiredSign(false);
     setLastProblemDay(-99);
     setSoftLockDismissed(false);
     setGoalPopupDismissedSiteId(null);
@@ -1958,6 +2054,13 @@ export default function App() {
     setShowVictoryModal(false);
     setPendingNextDayAfterEvening(null);
     setServiceDirtDays(0);
+    setServiceLostRating(0);
+    setServiceScandalPublished(false);
+    setConsecutiveEmptyDays(1);
+    setLastCompetitorArticleDay(0);
+    setSeenCompetitorArticleIds([]);
+    setActiveNewspaper(null);
+    setShowServiceRequiredSign(false);
     setLastProblemDay(-99);
     setGoalPopupDismissedSiteId(null);
     setPendingNextCampsite(null);
@@ -2095,6 +2198,11 @@ export default function App() {
       setSelectedPlotId(null);
       setGoalPopupDismissedSiteId(null);
       setServiceDirtDays(0);
+      setServiceLostRating(0);
+      setServiceScandalPublished(false);
+      setConsecutiveEmptyDays(1);
+      setActiveNewspaper(null);
+      setShowServiceRequiredSign(false);
       setActiveTab('camping');
       addLog(`🗺️ Hoppade tillbaka till oavklarad bana ${target.id}: ${target.name}. Alla banors kriterier måste uppfyllas!`, 'info');
       return;
@@ -2164,6 +2272,11 @@ export default function App() {
     setCurrentProblem(null);
     setPendingNextDayAfterEvening(null);
     setServiceDirtDays(0);
+    setServiceLostRating(0);
+    setServiceScandalPublished(false);
+    setConsecutiveEmptyDays(1);
+    setActiveNewspaper(null);
+    setShowServiceRequiredSign(false);
     setGoalPopupDismissedSiteId(null);
 
     const nextStartCap = calculateNextLevelStartingCapital(target, season, isPlusUnlocked);
@@ -2231,6 +2344,8 @@ export default function App() {
   };
 
   const getBuiltCount = (type: PlotType): number => plots.filter(p => p.type === type).length;
+  const getCampingPlotCount = (): number =>
+    plots.filter(p => p.type === 'tent' || p.type === 'rv' || p.type === 'vip').length;
   const getBuildingLimit = (type: PlotType): number | null => BUILDING_LIMITS[type] ?? null;
 
   // Build structure
@@ -2248,6 +2363,15 @@ export default function App() {
       setInsufficientFundsWarning('Går ej att bygga här — denna ruta är väg eller skogsmark.');
       return;
     }
+
+    // Rule: Once 5 camping spots exist, a Service House MUST be built before building anything else
+    if (getCampingPlotCount() >= 5 && getBuiltCount('service') === 0 && type !== 'service') {
+      soundFX.playAlert();
+      setSelectedPlotId(null);
+      setShowServiceRequiredSign(true);
+      return;
+    }
+
     if (terrain === 'water' && !waterTypes.includes(type)) {
       soundFX.playAlert();
       setInsufficientFundsWarning('På vattenrutor får du endast bygga vattenobjekt (Brygga, Kanotuthyrning eller Bastuflotte).');
@@ -2312,7 +2436,11 @@ export default function App() {
 
     if (type === 'service') {
       setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
-      if (currentCount === 0) setServiceDirtDays(0);
+      if (currentCount === 0) {
+        setServiceDirtDays(0);
+        setServiceLostRating(0);
+        setServiceScandalPublished(false);
+      }
     }
     if (type === 'kiosk') setRating(r => Math.min(5.0, parseFloat((r + 0.15).toFixed(1))));
     if (type === 'sauna') setRating(r => Math.min(5.0, parseFloat((r + 0.4).toFixed(1))));
@@ -2334,6 +2462,8 @@ export default function App() {
     setPlots(nextPlots);
     if (!nextPlots.some(p => p.type === 'service')) {
       setServiceDirtDays(0);
+      setServiceLostRating(0);
+      setServiceScandalPublished(false);
     }
     setGuests(prev => prev.filter(g => g.plotId !== id));
     soundFX.playBuild();
@@ -2358,6 +2488,13 @@ export default function App() {
     const terrain = activeTerrain[id] ?? 'grass';
     const upgrade = getUpgradeOption(plot.type, terrain);
     if (!upgrade) return;
+
+    if (getCampingPlotCount() >= 5 && getBuiltCount('service') === 0) {
+      soundFX.playAlert();
+      setSelectedPlotId(null);
+      setShowServiceRequiredSign(true);
+      return;
+    }
 
     const targetLimit = getBuildingLimit(upgrade.targetType);
     if (targetLimit !== null && getBuiltCount(upgrade.targetType) >= targetLimit) {
@@ -2446,13 +2583,32 @@ export default function App() {
     moneyRef.current = Math.max(0, moneyRef.current - cost);
     setMoney(m => Math.max(0, m - cost));
     const wasDailyClean = serviceDirtDays === 1;
+    const hadScandal = serviceScandalPublished;
+    const lostRatingToRecover = serviceLostRating;
+
     setServiceDirtDays(0);
+    setServiceLostRating(0);
+    setServiceScandalPublished(false);
     setIsCleaningAnimation(true);
     setTimeout(() => setIsCleaningAnimation(false), 1100);
-    if (wasDailyClean) {
-      setRating(r => Math.min(5.0, parseFloat((r + 0.1).toFixed(1))));
+
+    if (hadScandal && lostRatingToRecover > 0) {
+      const recovered = Math.max(0.1, parseFloat((lostRatingToRecover * 0.6).toFixed(1)));
+      setRating(r => Math.min(5.0, parseFloat((r + recovered).toFixed(1))));
+      setSelectedPlotId(null);
+      setActiveNewspaper(
+        createServiceApologyArticle(currentCampsite.id, currentCampsite.name, day, recovered, cost)
+      );
+      addLog(
+        `📰 Proffsstädning anlitad (${cost.toLocaleString()} kr)! Campingchefen bad om ursäkt i lokalbladet — +${recovered.toFixed(1)} ⭐ (60% av förlorat betyg) tillbaka!`,
+        'success'
+      );
+    } else {
+      if (wasDailyClean) {
+        setRating(r => Math.min(5.0, parseFloat((r + 0.1).toFixed(1))));
+      }
+      addLog(`🧹 Städade servicehuset (${cost.toLocaleString()} kr) — nu skinande rent och fräscht!`, 'success');
     }
-    addLog(`🧹 Städade servicehuset (${cost.toLocaleString()} kr) — nu skinande rent och fräscht!`, 'success');
     soundFX.playCash();
   };
 
@@ -2519,7 +2675,7 @@ export default function App() {
     soundFX.playBuild();
   };
 
-  // Guest Problem Generator (localized across all 7 languages)
+  // Guest Problem Generator (localized across all 7 languages, 19 diverse regular events + 10-event anti-repetition)
   const generateRandomProblem = (): GuestProblem => {
     const getProb = (key: ProblemSceneKey) => PROBLEM_TRANSLATIONS[key]?.[language] || PROBLEM_TRANSLATIONS[key].sv;
     const pPower = getProb('power');
@@ -2531,6 +2687,16 @@ export default function App() {
     const pWifi = getProb('wifi');
     const pSewage = getProb('sewage');
     const pGrill = getProb('grill');
+    const pMoose = getProb('moose');
+    const pWasp = getProb('wasp_nest');
+    const pCritic = getProb('food_critic');
+    const pKaraoke = getProb('karaoke_noise');
+    const pDrone = getProb('lost_drone');
+    const pWater = getProb('water_pressure');
+    const pIceCream = getProb('ice_cream_freezer');
+    const pBus = getProb('berry_festival');
+    const pSeagull = getProb('seagull_raid');
+    const pSolar = getProb('solar_storm');
 
     const problemsList: Omit<GuestProblem, 'id'>[] = [
       {
@@ -2799,13 +2965,384 @@ export default function App() {
             }
           }
         ]
+      },
+      {
+        sceneKey: 'moose',
+        icon: '🫎',
+        title: pMoose.title,
+        description: pMoose.description,
+        options: [
+          {
+            text: pMoose.optAText,
+            cost: 300,
+            effectDescription: pMoose.optAEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 300);
+              setMoney(m => Math.max(0, m - 300));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+              setProblemResultMsg(pMoose.optASuccessMsg);
+              addLog(`🫎 ${pMoose.optASuccessMsg}`, 'success');
+            }
+          },
+          {
+            text: pMoose.optBText,
+            cost: 0,
+            effectDescription: pMoose.optBEffect,
+            resolve: () => {
+              if (Math.random() < 0.55) {
+                setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
+                setProblemResultMsg(pMoose.optBResultMsg);
+                addLog(`🫎 ${pMoose.optBResultMsg}`, 'success');
+              } else {
+                setRating(r => Math.max(1.0, parseFloat((r - 0.2).toFixed(1))));
+                setProblemResultMsg(pMoose.optAFailMsg || pMoose.optBResultMsg);
+                addLog(`⚠️ ${pMoose.optAFailMsg || pMoose.optBResultMsg}`, 'warning');
+              }
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'wasp_nest',
+        icon: '🐝',
+        title: pWasp.title,
+        description: pWasp.description,
+        options: [
+          {
+            text: pWasp.optAText,
+            cost: 450,
+            effectDescription: pWasp.optAEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 450);
+              setMoney(m => Math.max(0, m - 450));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+              setProblemResultMsg(pWasp.optASuccessMsg);
+              addLog(`🐝 ${pWasp.optASuccessMsg}`, 'success');
+            }
+          },
+          {
+            text: pWasp.optBText,
+            cost: 0,
+            effectDescription: pWasp.optBEffect,
+            resolve: () => {
+              if (Math.random() < 0.55) {
+                setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
+                setProblemResultMsg(pWasp.optBResultMsg);
+                addLog(`🐝 ${pWasp.optBResultMsg}`, 'success');
+              } else {
+                setRating(r => Math.max(1.0, parseFloat((r - 0.25).toFixed(1))));
+                setProblemResultMsg(pWasp.optAFailMsg || pWasp.optBResultMsg);
+                addLog(`⚠️ ${pWasp.optAFailMsg || pWasp.optBResultMsg}`, 'warning');
+              }
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'food_critic',
+        icon: '📝',
+        title: pCritic.title,
+        description: pCritic.description,
+        options: [
+          {
+            text: pCritic.optAText,
+            cost: 350,
+            effectDescription: pCritic.optAEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 350 + 400);
+              setMoney(m => Math.max(0, m - 350 + 400));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.4).toFixed(1))));
+              setProblemResultMsg(pCritic.optASuccessMsg);
+              addLog(`📝 ${pCritic.optASuccessMsg}`, 'success');
+            }
+          },
+          {
+            text: pCritic.optBText,
+            cost: 0,
+            effectDescription: pCritic.optBEffect,
+            resolve: () => {
+              if (rating >= 3.2) {
+                setRating(r => Math.min(5.0, parseFloat((r + 0.25).toFixed(1))));
+                setProblemResultMsg(pCritic.optBResultMsg);
+                addLog(`📝 ${pCritic.optBResultMsg}`, 'success');
+              } else {
+                setRating(r => Math.max(1.0, parseFloat((r - 0.15).toFixed(1))));
+                setProblemResultMsg(pCritic.optAFailMsg || pCritic.optBResultMsg);
+                addLog(`⚠️ ${pCritic.optAFailMsg || pCritic.optBResultMsg}`, 'warning');
+              }
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'karaoke_noise',
+        icon: '🪗',
+        title: pKaraoke.title,
+        description: pKaraoke.description,
+        options: [
+          {
+            text: pKaraoke.optAText,
+            cost: 150,
+            effectDescription: pKaraoke.optAEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 150);
+              setMoney(m => Math.max(0, m - 150));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.25).toFixed(1))));
+              setProblemResultMsg(pKaraoke.optASuccessMsg);
+              addLog(`☕ ${pKaraoke.optASuccessMsg}`, 'success');
+            }
+          },
+          {
+            text: pKaraoke.optBText,
+            cost: 0,
+            effectDescription: pKaraoke.optBEffect,
+            resolve: () => {
+              if (Math.random() < 0.6) {
+                setRating(r => Math.min(5.0, parseFloat((r + 0.15).toFixed(1))));
+                setProblemResultMsg(pKaraoke.optBResultMsg);
+                addLog(`🌙 ${pKaraoke.optBResultMsg}`, 'success');
+              } else {
+                setRating(r => Math.max(1.0, parseFloat((r - 0.15).toFixed(1))));
+                setProblemResultMsg(pKaraoke.optAFailMsg || pKaraoke.optBResultMsg);
+                addLog(`⚠️ ${pKaraoke.optAFailMsg || pKaraoke.optBResultMsg}`, 'warning');
+              }
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'lost_drone',
+        icon: '🛸',
+        title: pDrone.title,
+        description: pDrone.description,
+        options: [
+          {
+            text: pDrone.optAText,
+            cost: 300,
+            effectDescription: pDrone.optAEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 300 + 500);
+              setMoney(m => Math.max(0, m - 300 + 500));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+              setProblemResultMsg(pDrone.optASuccessMsg);
+              addLog(`🛸 ${pDrone.optASuccessMsg}`, 'success');
+            }
+          },
+          {
+            text: pDrone.optBText,
+            cost: 0,
+            effectDescription: pDrone.optBEffect,
+            resolve: () => {
+              if (Math.random() < 0.5) {
+                setRating(r => Math.min(5.0, parseFloat((r + 0.15).toFixed(1))));
+                setProblemResultMsg(pDrone.optBResultMsg);
+                addLog(`🛸 ${pDrone.optBResultMsg}`, 'success');
+              } else {
+                setRating(r => Math.max(1.0, parseFloat((r - 0.2).toFixed(1))));
+                setProblemResultMsg(pDrone.optAFailMsg || pDrone.optBResultMsg);
+                addLog(`⚠️ ${pDrone.optAFailMsg || pDrone.optBResultMsg}`, 'warning');
+              }
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'water_pressure',
+        icon: '🚰',
+        title: pWater.title,
+        description: pWater.description,
+        options: [
+          {
+            text: pWater.optAText,
+            cost: 600,
+            effectDescription: pWater.optAEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 600);
+              setMoney(m => Math.max(0, m - 600));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+              setProblemResultMsg(pWater.optASuccessMsg);
+              addLog(`🚰 ${pWater.optASuccessMsg}`, 'success');
+            }
+          },
+          {
+            text: pWater.optBText,
+            cost: 0,
+            effectDescription: pWater.optBEffect,
+            resolve: () => {
+              if (Math.random() < 0.45) {
+                setRating(r => Math.min(5.0, parseFloat((r + 0.15).toFixed(1))));
+                setProblemResultMsg(pWater.optBResultMsg);
+                addLog(`🚰 ${pWater.optBResultMsg}`, 'success');
+              } else {
+                setRating(r => Math.max(1.0, parseFloat((r - 0.3).toFixed(1))));
+                setProblemResultMsg(pWater.optAFailMsg || pWater.optBResultMsg);
+                addLog(`⚠️ ${pWater.optAFailMsg || pWater.optBResultMsg}`, 'warning');
+              }
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'ice_cream_freezer',
+        icon: '🍦',
+        title: pIceCream.title,
+        description: pIceCream.description,
+        options: [
+          {
+            text: pIceCream.optAText,
+            cost: 350,
+            effectDescription: pIceCream.optAEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 350 + 250);
+              setMoney(m => Math.max(0, m - 350 + 250));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
+              setProblemResultMsg(pIceCream.optASuccessMsg);
+              addLog(`🍦 ${pIceCream.optASuccessMsg}`, 'success');
+            }
+          },
+          {
+            text: pIceCream.optBText,
+            cost: 200,
+            effectDescription: pIceCream.optBEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 200);
+              setMoney(m => Math.max(0, m - 200));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.4).toFixed(1))));
+              setProblemResultMsg(pIceCream.optBResultMsg);
+              addLog(`🎉 ${pIceCream.optBResultMsg}`, 'success');
+            }
+          },
+          {
+            text: pIceCream.optCText || 'C: Stäng luckan (0 kr)',
+            cost: 0,
+            effectDescription: pIceCream.optCEffect || 'Inga utgifter men besvikna gäster (-0.2 betyg).',
+            resolve: () => {
+              setRating(r => Math.max(1.0, parseFloat((r - 0.2).toFixed(1))));
+              setProblemResultMsg(pIceCream.optCResultMsg || pIceCream.optBResultMsg);
+              addLog(`⚠️ ${pIceCream.optCResultMsg || pIceCream.optBResultMsg}`, 'warning');
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'berry_festival',
+        icon: '🚌',
+        title: pBus.title,
+        description: pBus.description,
+        options: [
+          {
+            text: pBus.optAText,
+            cost: 250,
+            effectDescription: pBus.optAEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 250 + 900);
+              setMoney(m => Math.max(0, m - 250 + 900));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.25).toFixed(1))));
+              setProblemResultMsg(pBus.optASuccessMsg);
+              addLog(`🚌 ${pBus.optASuccessMsg}`, 'success');
+            }
+          },
+          {
+            text: pBus.optBText,
+            cost: 0,
+            effectDescription: pBus.optBEffect,
+            resolve: () => {
+              moneyRef.current = moneyRef.current + 150;
+              setMoney(m => m + 150);
+              setRating(r => Math.min(5.0, parseFloat((r + 0.1).toFixed(1))));
+              setProblemResultMsg(pBus.optBResultMsg);
+              addLog(`🚌 ${pBus.optBResultMsg}`, 'success');
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'seagull_raid',
+        icon: '🕊️',
+        title: pSeagull.title,
+        description: pSeagull.description,
+        options: [
+          {
+            text: pSeagull.optAText,
+            cost: 300,
+            effectDescription: pSeagull.optAEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 300);
+              setMoney(m => Math.max(0, m - 300));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
+              setProblemResultMsg(pSeagull.optASuccessMsg);
+              addLog(`🏖️ ${pSeagull.optASuccessMsg}`, 'success');
+            }
+          },
+          {
+            text: pSeagull.optBText,
+            cost: 100,
+            effectDescription: pSeagull.optBEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 100);
+              setMoney(m => Math.max(0, m - 100));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.15).toFixed(1))));
+              setProblemResultMsg(pSeagull.optBResultMsg);
+              addLog(`🥐 ${pSeagull.optBResultMsg}`, 'success');
+            }
+          },
+          {
+            text: pSeagull.optCText || 'C: Gör inget (0 kr)',
+            cost: 0,
+            effectDescription: pSeagull.optCEffect || 'Flera gäster blir av med maten (-0.25 betyg).',
+            resolve: () => {
+              setRating(r => Math.max(1.0, parseFloat((r - 0.25).toFixed(1))));
+              setProblemResultMsg(pSeagull.optCResultMsg || pSeagull.optBResultMsg);
+              addLog(`⚠️ ${pSeagull.optCResultMsg || pSeagull.optBResultMsg}`, 'warning');
+            }
+          }
+        ]
+      },
+      {
+        sceneKey: 'solar_storm',
+        icon: '🌌',
+        title: pSolar.title,
+        description: pSolar.description,
+        options: [
+          {
+            text: pSolar.optAText,
+            cost: 200,
+            effectDescription: pSolar.optAEffect,
+            resolve: () => {
+              moneyRef.current = Math.max(0, moneyRef.current - 200);
+              setMoney(m => Math.max(0, m - 200));
+              setRating(r => Math.min(5.0, parseFloat((r + 0.4).toFixed(1))));
+              setProblemResultMsg(pSolar.optASuccessMsg);
+              addLog(`🌌 ${pSolar.optASuccessMsg}`, 'success');
+            }
+          },
+          {
+            text: pSolar.optBText,
+            cost: 0,
+            effectDescription: pSolar.optBEffect,
+            resolve: () => {
+              setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
+              setProblemResultMsg(pSolar.optBResultMsg);
+              addLog(`🌌 ${pSolar.optBResultMsg}`, 'success');
+            }
+          }
+        ]
       }
     ];
 
-    const candidates = problemsList.filter(p => p.sceneKey !== lastProblemSceneRef.current);
-    const pool = candidates.length > 0 ? candidates : problemsList;
+    // Rolling anti-repetition memory across last 10 events so players never see quick repeats
+    const recentSet = new Set(recentProblemScenesRef.current);
+    const freshCandidates = problemsList.filter(p => !recentSet.has(p.sceneKey));
+    const fallbackCandidates = problemsList.filter(p => p.sceneKey !== lastProblemSceneRef.current);
+    const pool =
+      freshCandidates.length > 0
+        ? freshCandidates
+        : fallbackCandidates.length > 0
+        ? fallbackCandidates
+        : problemsList;
     const p = pool[Math.floor(Math.random() * pool.length)];
     lastProblemSceneRef.current = p.sceneKey;
+    recentProblemScenesRef.current = [...recentProblemScenesRef.current.slice(-9), p.sceneKey];
     return {
       id: Date.now().toString(),
       sceneKey: p.sceneKey,
@@ -3019,20 +3556,34 @@ export default function App() {
     if (avgGrass > 60) ratingMod = -0.2;
     else if (avgGrass < 20) ratingMod = +0.1;
 
-    // Service house cleanliness staircase impact
+    // Service house cleanliness rating penalty staircase:
+    // Clean (Dag 0): +0.15/service house | Uncleaned Dag 1: -0.1 | Dag 2: -0.2 | Dag 3: -0.4 | Dag 4+: -0.6
+    let serviceRatingPenalty = 0;
     if (serviceCount > 0) {
       if (serviceDirtDays === 0) {
         ratingMod += serviceCount * 0.15;
       } else if (serviceDirtDays === 1) {
-        ratingMod += serviceCount * 0.05;
+        serviceRatingPenalty = 0.1;
+        ratingMod -= 0.1;
       } else if (serviceDirtDays === 2) {
-        ratingMod -= 0.15;
+        serviceRatingPenalty = 0.2;
+        ratingMod -= 0.2;
       } else if (serviceDirtDays === 3) {
-        ratingMod -= 0.3;
+        serviceRatingPenalty = 0.4;
+        ratingMod -= 0.4;
       } else {
-        ratingMod -= 0.5;
+        serviceRatingPenalty = 0.6;
+        ratingMod -= 0.6;
       }
     }
+
+    const nextServiceLostRating =
+      serviceCount > 0 && serviceRatingPenalty > 0
+        ? parseFloat((serviceLostRating + serviceRatingPenalty).toFixed(2))
+        : serviceCount === 0
+        ? 0
+        : serviceLostRating;
+    setServiceLostRating(nextServiceLostRating);
 
     const currentRating = Math.max(1.0, Math.min(5.0, parseFloat((rating + ratingMod).toFixed(1))));
     setRating(currentRating);
@@ -3079,6 +3630,36 @@ export default function App() {
         });
       }
     });
+
+    // Rule: Never allow more than 2 consecutive days without any guest on the campsite
+    let guaranteedDropInArrived = false;
+    if (remainingGuests.length + newGuestsList.length === 0) {
+      const freeCampingPlots = [...availableRvPlots, ...availableTentPlots].filter(
+        plot =>
+          !remainingGuests.some(g => g.plotId === plot.id) &&
+          !newGuestsList.some(g => g.plotId === plot.id)
+      );
+      if (consecutiveEmptyDays >= 2 && freeCampingPlots.length > 0) {
+        const chosenPlot = freeCampingPlots[Math.floor(Math.random() * freeCampingPlots.length)];
+        const plotKind: 'tent' | 'rv' | 'vip' =
+          chosenPlot.type === 'tent' ? 'tent' : chosenPlot.type === 'vip' ? 'vip' : 'rv';
+        const bundle = generateRichGuest(plotKind);
+        newGuestsList.push({
+          id: `dropin_${day}_${chosenPlot.id}_${Math.random()}`,
+          name: bundle.displayName,
+          type: bundle.type,
+          nightsLeft: Math.floor(Math.random() * 2) + 2,
+          plotId: chosenPlot.id,
+          scene: bundle.scene
+        });
+        guaranteedDropInArrived = true;
+        setConsecutiveEmptyDays(0);
+      } else {
+        setConsecutiveEmptyDays(Math.min(2, consecutiveEmptyDays + 1));
+      }
+    } else {
+      setConsecutiveEmptyDays(0);
+    }
 
     const allCurrentGuests = [...remainingGuests, ...newGuestsList];
     setGuests(allCurrentGuests);
@@ -3173,16 +3754,64 @@ export default function App() {
 
     const nextDay = day + 1;
     addLog(`Dag ${nextDay} gryr på ${currentCampsite.name}. Nettointäkt: ${netIncome} kr (Säsong ${season}).`, 'success');
-    if (serviceCount > 0 && nextDirtDays >= 2) {
-      addLog(`🧹 Servicehuset har gått ${nextDirtDays} dagar utan städning! Städpris nu: ${getServiceCleanCost(nextDirtDays)} kr.`, 'warning');
+    if (guaranteedDropInArrived) {
+      addLog('🚐 Spontangäster svängde in från riksvägen och fyllde en ledig campingplats!', 'success');
+    }
+    if (serviceCount > 0 && serviceRatingPenalty > 0) {
+      addLog(
+        `🧹 Ostädat servicehus (Dag ${serviceDirtDays}): -${serviceRatingPenalty.toFixed(1)} ⭐ i betyg! Städpris nu: ${getServiceCleanCost(nextDirtDays)} kr.`,
+        'warning'
+      );
     }
     setDay(nextDay);
+
+    // Newspaper Popup #1: After Day 4 without cleaning the Service House -> local press scandal!
+    let newspaperOpenedThisMorning = false;
+    if (serviceCount > 0 && serviceDirtDays >= 4 && !serviceScandalPublished) {
+      setServiceScandalPublished(true);
+      setActiveNewspaper(
+        createServiceScandalArticle(currentCampsite.id, currentCampsite.name, nextDay, serviceDirtDays, nextServiceLostRating)
+      );
+      newspaperOpenedThisMorning = true;
+      soundFX.playAlert();
+      addLog(
+        '📰 LOKALBLADET: Tidningsartikel publicerad om missnöjda gäster och ostädat servicehus! Städa servicehuset för att få tillbaka 60% av tappat betyg.',
+        'warning'
+      );
+    }
+
+    // Newspaper Popup #2: After Day 15 -> occasional competitor campsite articles showcasing Plus features
+    if (!newspaperOpenedThisMorning && nextDay >= 15) {
+      const daysSinceLastRival = nextDay - lastCompetitorArticleDay;
+      const rivalChance = lastCompetitorArticleDay === 0 ? 0.55 : 0.35;
+      if (daysSinceLastRival >= 5 && Math.random() < rivalChance) {
+        const rivalArticle = pickCompetitorPlusArticle(
+          nextDay,
+          currentCampsite.id,
+          currentCampsite.name,
+          seenCompetitorArticleIds
+        );
+        const [storyKey, rivalKey] = rivalArticle.id.split('|');
+        setLastCompetitorArticleDay(nextDay);
+        setSeenCompetitorArticleIds(prev => {
+          const nextStories = [...prev.filter(k => k.startsWith('story:')), storyKey].slice(-6);
+          const nextRivals = [...prev.filter(k => k.startsWith('rival:')), rivalKey].slice(-3);
+          return [...nextStories, ...nextRivals];
+        });
+        setActiveNewspaper(rivalArticle);
+        newspaperOpenedThisMorning = true;
+        addLog(`📰 Branschnytt i ${rivalArticle.paperName}: "${rivalArticle.headline}"`, 'info');
+      }
+    }
 
     // Single ~22% daily roll for regular problems (skipped if evening pub brawl already rolled/fired)
     const hasBuiltPlots = plots.some(p => p.type !== 'overgrown' && p.type !== 'cleared');
     const daysSinceLastProblem = nextDay - lastProblemDay;
     const isEligibleDayForProblem = day > 1 && nextDay > 2 && daysSinceLastProblem >= 3;
-    if (forceRegularProblem || (!skipProblemRoll && hasBuiltPlots && isEligibleDayForProblem && Math.random() < 0.22)) {
+    if (
+      forceRegularProblem ||
+      (!skipProblemRoll && !newspaperOpenedThisMorning && hasBuiltPlots && isEligibleDayForProblem && Math.random() < 0.22)
+    ) {
       setLastProblemDay(nextDay);
       setTimeout(() => {
         setProblemWarning(null);
@@ -3195,7 +3824,7 @@ export default function App() {
 
   // Next day button handler: intercepts FIRST with Evening Pub Brawl if pub exists & event rolls!
   const handleNextDay = () => {
-    if (currentProblem || pendingNextDayAfterEvening) return;
+    if (currentProblem || pendingNextDayAfterEvening || activeNewspaper || showServiceRequiredSign) return;
 
     const hasPub = plots.some(p => p.type === 'pub');
     const hasBuiltPlots = plots.some(p => p.type !== 'overgrown' && p.type !== 'cleared');
@@ -5096,6 +5725,12 @@ export default function App() {
                             {t.buildTitle}
                           </div>
 
+                          {getCampingPlotCount() >= 5 && getBuiltCount('service') === 0 && (
+                            <div className="bg-amber-50 border border-amber-300 text-amber-950 rounded-xl px-2.5 py-2 text-[11px] font-semibold leading-snug">
+                              🚿 Du har {getCampingPlotCount()} campingplatser utan servicehus — bygg ett servicehus först!
+                            </div>
+                          )}
+
                           {selectedTerrain === 'grass' && (
                             <>
                               {renderBuildButton({
@@ -6536,6 +7171,147 @@ export default function App() {
                   <div className="absolute inset-x-0 bottom-0 h-5 bg-emerald-950 border-t border-emerald-800/60" />
                 </div>
               )}
+
+              {currentProblem.sceneKey === 'moose' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-emerald-300 bg-gradient-to-b from-sky-100 via-emerald-50 to-emerald-200 shadow-inner select-none">
+                  <div className="absolute inset-x-0 bottom-0 h-8 bg-emerald-600/85 border-t border-emerald-700/40" />
+                  <div className="absolute bottom-6 left-4 text-3xl">🌲</div>
+                  <div className="absolute bottom-6 right-5 text-3xl">🚐</div>
+                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-end gap-2">
+                    <span className="text-4xl animate-bounce">🫎</span>
+                    <span className="text-xl mb-1">🍎</span>
+                  </div>
+                  <span className="absolute top-3 right-12 text-lg animate-pulse">📸</span>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'wasp_nest' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-amber-300 bg-gradient-to-b from-amber-50 via-yellow-50 to-stone-200 shadow-inner select-none">
+                  <div className="absolute inset-x-0 bottom-0 h-7 bg-stone-400 border-t border-stone-500/40" />
+                  <div className="absolute top-2 left-1/2 -translate-x-1/2 w-40 h-4 bg-stone-700 rounded-b-lg" />
+                  <div className="absolute top-5 left-1/2 -translate-x-1/2 flex flex-col items-center">
+                    <div className="w-10 h-11 rounded-full bg-amber-200 border-2 border-amber-700 shadow flex items-center justify-center text-lg">
+                      🍯
+                    </div>
+                  </div>
+                  <span className="absolute top-9 left-[30%] text-lg animate-bounce">🐝</span>
+                  <span className="absolute top-7 right-[28%] text-lg animate-bounce" style={{ animationDelay: '0.3s' }}>🐝</span>
+                  <span className="absolute bottom-3 left-8 text-2xl">🗑️</span>
+                  <span className="absolute bottom-3 right-8 text-2xl">😱</span>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'food_critic' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-amber-300 bg-gradient-to-b from-sky-100 via-amber-50 to-emerald-100 shadow-inner select-none">
+                  <div className="absolute inset-x-0 bottom-0 h-7 bg-emerald-600/80 border-t border-emerald-700/40" />
+                  <div className="absolute top-2.5 left-4 text-[11px] font-bold text-amber-950 bg-amber-200/90 px-2 py-0.5 rounded border border-amber-400">
+                    ⭐ TOPPLISTAN · TEST
+                  </div>
+                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-end gap-3">
+                    <span className="text-3xl">🕵️</span>
+                    <span className="text-2xl animate-pulse">📝</span>
+                    <span className="text-2xl">📸</span>
+                  </div>
+                  <span className="absolute bottom-5 right-6 text-2xl">⛺</span>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'karaoke_noise' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-indigo-900/50 bg-gradient-to-b from-[#0f172a] via-[#1e1b4b] to-[#1b4332] shadow-inner select-none">
+                  <div className="absolute top-3 left-5 text-xs font-mono font-bold text-amber-300 bg-black/50 px-2 py-0.5 rounded border border-amber-400/30">
+                    🕒 00:30
+                  </div>
+                  <div className="absolute top-2.5 right-6 text-xl">🌙</div>
+                  <div className="absolute inset-x-0 bottom-0 h-6 bg-emerald-950 border-t border-emerald-800/50" />
+                  <div className="absolute bottom-3 left-8 text-3xl">🚐</div>
+                  <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2">
+                    <span className="text-3xl animate-bounce">🪗</span>
+                    <span className="text-xl text-amber-300 animate-pulse">🎵🎶</span>
+                  </div>
+                  <div className="absolute bottom-3 right-8 text-2xl">😴💢</div>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'lost_drone' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-sky-300 bg-gradient-to-b from-sky-200 via-sky-100 to-emerald-200 shadow-inner select-none">
+                  <div className="absolute inset-x-0 bottom-0 h-6 bg-emerald-700/80" />
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center">
+                    <span className="text-2xl animate-bounce -mb-2 z-10">🛸</span>
+                    <span className="text-5xl leading-none">🌲</span>
+                  </div>
+                  <span className="absolute bottom-3 left-10 text-2xl">😟</span>
+                  <span className="absolute bottom-4 right-10 text-2xl">🎮</span>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'water_pressure' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-sky-300 bg-gradient-to-b from-slate-100 via-sky-50 to-slate-200 shadow-inner select-none">
+                  <div className="absolute inset-x-0 bottom-0 h-6 bg-slate-300 border-t border-slate-400/50" />
+                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-4">
+                    <span className="text-3xl">🚿</span>
+                    <span className="text-xl animate-pulse">💧...</span>
+                    <span className="text-3xl">🔧</span>
+                  </div>
+                  <div className="absolute top-3 right-5 text-[11px] font-bold text-red-700 bg-red-100 px-2 py-0.5 rounded border border-red-300">
+                    LÅGT TRYCK!
+                  </div>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'ice_cream_freezer' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-orange-300 bg-gradient-to-b from-amber-200 via-orange-100 to-amber-100 shadow-inner select-none">
+                  <div className="absolute top-2.5 left-4 text-xs font-extrabold text-red-800 bg-white/85 px-2 py-0.5 rounded border border-red-300">
+                    🌡️ 29°C
+                  </div>
+                  <div className="absolute top-2 right-5 text-2xl">☀️</div>
+                  <div className="absolute inset-x-0 bottom-0 h-6 bg-amber-300/70" />
+                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-end gap-2">
+                    <span className="text-3xl animate-bounce">🍦</span>
+                    <span className="text-2xl">🫠</span>
+                    <span className="text-3xl animate-bounce" style={{ animationDelay: '0.25s' }}>🍨</span>
+                  </div>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'berry_festival' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-emerald-300 bg-gradient-to-b from-sky-100 via-sky-50 to-emerald-100 shadow-inner select-none">
+                  <div className="absolute inset-x-0 bottom-0 h-7 bg-stone-500/80 border-t border-stone-600/40" />
+                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-end gap-3">
+                    <span className="text-4xl">🚌</span>
+                    <span className="text-2xl animate-bounce">☕🍰</span>
+                  </div>
+                  <span className="absolute top-3 left-5 text-lg">🍓</span>
+                  <span className="absolute top-3 right-6 text-lg">☀️</span>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'seagull_raid' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-sky-300 bg-gradient-to-b from-sky-200 via-sky-100 to-amber-100 shadow-inner select-none">
+                  <div className="absolute inset-x-0 bottom-0 h-7 bg-amber-200 border-t border-amber-300" />
+                  <span className="absolute top-3 left-[25%] text-2xl animate-bounce">🕊️</span>
+                  <span className="absolute top-5 right-[25%] text-2xl animate-bounce" style={{ animationDelay: '0.3s' }}>🕊️</span>
+                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2">
+                    <span className="text-2xl">🥐</span>
+                    <span className="text-2xl">🥪</span>
+                    <span className="text-2xl">😲</span>
+                  </div>
+                </div>
+              )}
+
+              {currentProblem.sceneKey === 'solar_storm' && (
+                <div className="relative h-32 rounded-2xl overflow-hidden border border-emerald-500/40 bg-gradient-to-b from-[#020617] via-[#064e3b] to-[#1e1b4b] shadow-inner select-none">
+                  <div className="absolute inset-x-0 top-2 h-14 bg-gradient-to-r from-emerald-400/20 via-teal-300/40 to-indigo-400/25 blur-md animate-pulse" />
+                  <span className="absolute top-3 left-8 text-sm text-amber-200 animate-pulse">✦</span>
+                  <span className="absolute top-4 right-10 text-base text-emerald-200 animate-bounce">🌠</span>
+                  <span className="absolute top-7 left-1/2 text-xs text-sky-200 animate-pulse">✦</span>
+                  <div className="absolute inset-x-0 bottom-0 h-6 bg-emerald-950 border-t border-emerald-800/60" />
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-end gap-4">
+                    <span className="text-2xl">⛺</span>
+                    <span className="text-2xl">☕</span>
+                    <span className="text-2xl">🚐</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <p className="text-sm text-stone-700 bg-stone-50 p-3.5 rounded-xl border border-stone-200 leading-relaxed">
@@ -6609,9 +7385,28 @@ export default function App() {
         </div>
       )}
 
+      {/* Newspaper Article Modal (Service House Scandal, Apology/Recovery, Competitor Plus Press) */}
+      {activeNewspaper && (
+        <NewspaperModal
+          article={activeNewspaper}
+          isPlusUnlocked={isPlusUnlocked}
+          onClose={() => setActiveNewspaper(null)}
+          onOpenPlus={() => setShowPlusModal(true)}
+        />
+      )}
+
+      {/* Mandatory Service House Signpost Modal (at 5+ camping spots without Service House) */}
+      {showServiceRequiredSign && (
+        <ServiceHouseRequiredModal
+          campingPlotCount={getCampingPlotCount()}
+          serviceCost={Math.round(1500 * costFactor)}
+          onClose={() => setShowServiceRequiredSign(false)}
+        />
+      )}
+
       {/* Campingchefen Plus Modal */}
       {showPlusModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-[70] animate-fade-in">
           <div className="bg-white rounded-3xl max-w-lg w-full p-8 shadow-2xl border-4 border-yellow-400 flex flex-col gap-6 text-left relative">
             <button
               onClick={() => setShowPlusModal(false)}
