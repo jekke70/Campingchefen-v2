@@ -535,6 +535,7 @@ const isCurrentCrazyCamperApp = (appId: string): boolean => {
   const isKoketHost = hostname.startsWith('koket.') || hostname.includes('koket');
   const isDagbokHost = hostname.startsWith('dagbok.') || hostname.includes('dagbok');
   const isBatteriHost = hostname.startsWith('batteri.') || hostname.includes('batteri');
+  const isHundHost = hostname.startsWith('hund.') || hostname.includes('hund');
 
   if (appId === 'campsite-swe') return isCampsiteHost;
   if (appId === 'helgresan') return isHelgHost;
@@ -545,6 +546,7 @@ const isCurrentCrazyCamperApp = (appId: string): boolean => {
   if (appId === 'campingkoket') return isKoketHost;
   if (appId === 'resedagboken') return isDagbokHost;
   if (appId === 'batterikalkylator') return isBatteriHost;
+  if (appId === 'hund') return isHundHost;
   if (appId === 'campingchefen') {
     return (
       hostname.startsWith('campingchefen.') ||
@@ -557,7 +559,8 @@ const isCurrentCrazyCamperApp = (appId: string): boolean => {
         !isLastviktHost &&
         !isKoketHost &&
         !isDagbokHost &&
-        !isBatteriHost)
+        !isBatteriHost &&
+        !isHundHost)
     );
   }
   return false;
@@ -4009,6 +4012,9 @@ export default function App() {
             </span>
             <span className="font-extrabold text-sm sm:text-base tracking-tight text-[#1b4332] truncate">
               Campingchefen
+            </span>
+            <span className="hidden sm:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-100 text-amber-900 border-amber-300 shrink-0">
+              {t.priceBadgeAddons}
             </span>
             {isPlusUnlocked && (
               <span className="bg-yellow-400 text-stone-950 text-[9px] font-black px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5 shrink-0">
@@ -7908,7 +7914,12 @@ export default function App() {
 
       {/* Footer */}
       <footer className="bg-white border-t border-stone-200 py-4 px-6 flex flex-wrap items-center justify-between gap-4 text-xs text-stone-500">
-        <div>Crazy Camper: Campingchefen ({t.seasonLabel} {season}) 🌲</div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span>Crazy Camper: Campingchefen ({t.seasonLabel} {season}) 🌲</span>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-100 text-amber-900 border-amber-300">
+            {t.priceBadgeAddons}
+          </span>
+        </div>
         <div className="flex items-center gap-3 flex-wrap">
           <button
             onClick={() => setShowPrivacyModal(true)}
@@ -7928,7 +7939,7 @@ export default function App() {
             onClick={() => setShowEcosystemModal(true)}
             className="text-[#1b4332] hover:text-[#2d6a4f] font-bold flex items-center gap-1 transition-colors cursor-pointer"
           >
-            <span>🎪 Crazy Camper – Fler appar & spel</span>
+            <span>🎪 {t.ecoModalTitle}</span>
           </button>
           <span>·</span>
           {!isPlusUnlocked && (

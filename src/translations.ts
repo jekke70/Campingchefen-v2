@@ -117,6 +117,8 @@ export interface AppTranslation {
   ecoModalExploreAll: string;
   ecoCurrentAppBadge: string;
   ecoOpenBtn: string;
+  priceBadgeFree: string;
+  priceBadgeAddons: string;
 
   // Morning Report
   morningReportTitle: string;
@@ -256,11 +258,13 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusSuccessOpenAppBtn: 'Öppna app.crazycamper.org',
     plusStartBuildingBtn: 'Börja bygga som Campingchef Plus! 🏕️',
 
-    ecoModalTitle: 'Crazy Camper – Fler appar & spel',
+    ecoModalTitle: 'Crazy Camper-familjen',
     ecoModalSubtitle: 'Upptäck hela vårt ekosystem av smarta campingappar, verktyg och simulatorspel för husbil, husvagn & tältliv.',
     ecoModalExploreAll: 'Utforska portalen på crazycamper.org ↗',
     ecoCurrentAppBadge: 'Här är du nu',
     ecoOpenBtn: 'Öppna appen',
+    priceBadgeFree: '100 % Gratis',
+    priceBadgeAddons: 'Gratis + Tillval',
 
     morningReportTitle: 'Morgonrapport & Nattens intäkter',
     morningReportSubtitle: 'Dag {prev} har blivit till dag {curr}',
@@ -395,11 +399,13 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusSuccessOpenAppBtn: 'Open app.crazycamper.org',
     plusStartBuildingBtn: 'Start building as Campsite Manager Plus! 🏕️',
 
-    ecoModalTitle: 'Crazy Camper – More Apps & Games',
+    ecoModalTitle: 'The Crazy Camper Family',
     ecoModalSubtitle: 'Discover our complete ecosystem of smart camping apps, calculators, and tycoon games for motorhomes, caravans & tents.',
     ecoModalExploreAll: 'Explore the portal at crazycamper.org ↗',
     ecoCurrentAppBadge: 'You are here',
     ecoOpenBtn: 'Open App',
+    priceBadgeFree: '100% Free',
+    priceBadgeAddons: 'Free + Add-ons',
 
     morningReportTitle: 'Morning Report & Overnight Revenue',
     morningReportSubtitle: 'Day {prev} has transitioned into Day {curr}',
@@ -534,11 +540,13 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusSuccessOpenAppBtn: 'app.crazycamper.org öffnen',
     plusStartBuildingBtn: 'Als Campingchef Plus loslegen! 🏕️',
 
-    ecoModalTitle: 'Crazy Camper – Weitere Apps & Spiele',
+    ecoModalTitle: 'Die Crazy Camper-Familie',
     ecoModalSubtitle: 'Entdecken Sie unser gesamtes Ökosystem für Wohnmobil-, Wohnwagen- und Zeltliebhaber.',
     ecoModalExploreAll: 'Portal auf crazycamper.org öffnen ↗',
     ecoCurrentAppBadge: 'Hier sind Sie',
     ecoOpenBtn: 'App öffnen',
+    priceBadgeFree: '100 % Kostenlos',
+    priceBadgeAddons: 'Kostenlos + Extras',
 
     morningReportTitle: 'Morgenbericht & Einnahmen der Nacht',
     morningReportSubtitle: 'Tag {prev} ist zu Tag {curr} geworden',
@@ -673,11 +681,13 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusSuccessOpenAppBtn: 'Open app.crazycamper.org',
     plusStartBuildingBtn: 'Start als Campingchef Plus! 🏕️',
 
-    ecoModalTitle: 'Crazy Camper – Meer apps & games',
+    ecoModalTitle: 'De Crazy Camper-familie',
     ecoModalSubtitle: 'Ontdek ons complete ecosysteem van handige apps en simulatiegames voor kampeerders.',
     ecoModalExploreAll: 'Verken het portaal op crazycamper.org ↗',
     ecoCurrentAppBadge: 'Je bent hier',
     ecoOpenBtn: 'App openen',
+    priceBadgeFree: '100% Gratis',
+    priceBadgeAddons: 'Gratis + Extra’s',
 
     morningReportTitle: 'Ochtendrapport & Inkomsten van de nacht',
     morningReportSubtitle: 'Dag {prev} is overgegaan in Dag {curr}',
@@ -812,11 +822,13 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusSuccessOpenAppBtn: 'Ouvrir app.crazycamper.org',
     plusStartBuildingBtn: 'Commencer en tant que Campingchef Plus ! 🏕️',
 
-    ecoModalTitle: 'Crazy Camper – Plus d’applis & jeux',
+    ecoModalTitle: 'La famille Crazy Camper',
     ecoModalSubtitle: 'Découvrez notre écosystème d’applications pratiques et de jeux de simulation pour campeurs.',
     ecoModalExploreAll: 'Explorer le portail sur crazycamper.org ↗',
     ecoCurrentAppBadge: 'Vous êtes ici',
     ecoOpenBtn: 'Ouvrir l’application',
+    priceBadgeFree: '100 % Gratuit',
+    priceBadgeAddons: 'Gratuit + Options',
 
     morningReportTitle: 'Rapport du matin & Revenus de la nuit',
     morningReportSubtitle: 'Le jour {prev} est devenu le jour {curr}',
@@ -951,11 +963,13 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusSuccessOpenAppBtn: 'Apri app.crazycamper.org',
     plusStartBuildingBtn: 'Inizia come Campingchef Plus! 🏕️',
 
-    ecoModalTitle: 'Crazy Camper – Altre app & giochi',
+    ecoModalTitle: 'La famiglia Crazy Camper',
     ecoModalSubtitle: 'Scopri il nostro ecosistema di app intelligenti, calcolatori e giochi gestionali per camper e tende.',
     ecoModalExploreAll: 'Esplora il portale su crazycamper.org ↗',
     ecoCurrentAppBadge: 'Sei qui',
     ecoOpenBtn: 'Apri app',
+    priceBadgeFree: '100% Gratis',
+    priceBadgeAddons: 'Gratis + Extra',
 
     morningReportTitle: 'Rapporto del mattino & Incassi notturni',
     morningReportSubtitle: 'Il giorno {prev} è passato al giorno {curr}',
@@ -1090,11 +1104,13 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusSuccessOpenAppBtn: 'Abrir app.crazycamper.org',
     plusStartBuildingBtn: '¡Empezar a construir como Campingchef Plus! 🏕️',
 
-    ecoModalTitle: 'Crazy Camper – Más apps y juegos',
+    ecoModalTitle: 'La familia Crazy Camper',
     ecoModalSubtitle: 'Descubre todo nuestro ecosistema de aplicaciones inteligentes, calculadoras y juegos de simulación para campistas.',
     ecoModalExploreAll: 'Explorar el portal en crazycamper.org ↗',
     ecoCurrentAppBadge: 'Estás aquí',
     ecoOpenBtn: 'Abrir app',
+    priceBadgeFree: '100 % Gratis',
+    priceBadgeAddons: 'Gratis + Extras',
 
     morningReportTitle: 'Informe matutino e ingresos de la noche',
     morningReportSubtitle: 'El día {prev} ha pasado al día {curr}',
@@ -1143,7 +1159,27 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
   },
 };
 
-// 10 Crazy Camper Ecosystem Apps in all 7 languages
+// Crazy Camper Ecosystem Apps in all 7 languages
+export const PRICE_BADGE_FREE: Record<Language, string> = {
+  sv: '100 % Gratis',
+  en: '100% Free',
+  de: '100 % Kostenlos',
+  nl: '100% Gratis',
+  fr: '100 % Gratuit',
+  it: '100% Gratis',
+  es: '100 % Gratis',
+};
+
+export const PRICE_BADGE_ADDONS: Record<Language, string> = {
+  sv: 'Gratis + Tillval',
+  en: 'Free + Add-ons',
+  de: 'Kostenlos + Extras',
+  nl: 'Gratis + Extra’s',
+  fr: 'Gratuit + Options',
+  it: 'Gratis + Extra',
+  es: 'Gratis + Extras',
+};
+
 export interface CrazyCamperAppI18n {
   id: string;
   name: string;
@@ -1157,17 +1193,9 @@ export interface CrazyCamperAppI18n {
 export const CRAZY_CAMPER_APPS_10: CrazyCamperAppI18n[] = [
   {
     id: 'campsite-swe',
-    name: 'Campsite Swe',
-    badge: {
-      sv: 'Huvudappen / Karta',
-      en: 'Main App / Map',
-      de: 'Haupt-App / Karte',
-      nl: 'Hoofd-app / Kaart',
-      fr: 'App principale / Carte',
-      it: 'App principale / Mappa',
-      es: 'App principal / Mapa',
-    },
-    badgeColor: 'bg-blue-100 text-blue-800 border-blue-200',
+    name: 'Campsite Swe / Campsite Europe',
+    badge: PRICE_BADGE_ADDONS,
+    badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
     emoji: '🗺️',
     description: {
       sv: 'Hitta tusentals svenska ställplatser, campingar, tömningsstationer och natursköna guldkorn på kartan.',
@@ -1183,16 +1211,8 @@ export const CRAZY_CAMPER_APPS_10: CrazyCamperAppI18n[] = [
   {
     id: 'helgresan',
     name: 'Vart ska vi åka i helgen?',
-    badge: {
-      sv: '100 % Gratis slumpare',
-      en: '100% Free Randomizer',
-      de: '100 % Gratis Zufallsgenerator',
-      nl: '100% Gratis Bestemmingskiezer',
-      fr: 'Générateur 100 % Gratuit',
-      it: 'Generatore 100% Gratuito',
-      es: 'Generador 100 % Gratuito',
-    },
-    badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    badge: PRICE_BADGE_FREE,
+    badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300',
     emoji: '🎲',
     description: {
       sv: 'Snurra fram helgens perfekta campingmål utifrån din nuvarande position, körtid och live-väder.',
@@ -1207,17 +1227,9 @@ export const CRAZY_CAMPER_APPS_10: CrazyCamperAppI18n[] = [
   },
   {
     id: 'quiz',
-    name: 'Camping- & Husbilsquizet',
-    badge: {
-      sv: '550+ frågor på 7 språk',
-      en: '550+ questions in 7 languages',
-      de: '550+ Fragen in 7 Sprachen',
-      nl: '550+ vragen in 7 talen',
-      fr: '550+ questions en 7 langues',
-      it: '550+ domande in 7 lingue',
-      es: '550+ preguntas en 7 idiomas',
-    },
-    badgeColor: 'bg-purple-100 text-purple-800 border-purple-200',
+    name: 'Stora Camping- & Husbilsquizet',
+    badge: PRICE_BADGE_ADDONS,
+    badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
     emoji: '🧠',
     description: {
       sv: '550+ roliga frågor på 7 språk, lagspel & månadstävling där vinnaren får en personligt lasergraverad touchpenna!',
@@ -1233,16 +1245,8 @@ export const CRAZY_CAMPER_APPS_10: CrazyCamperAppI18n[] = [
   {
     id: 'campingchefen',
     name: 'Crazy Camper: Campingchefen',
-    badge: {
-      sv: 'Simulatorspel',
-      en: 'Tycoon Simulator',
-      de: 'Tycoon-Spiel',
-      nl: 'Simulatiegame',
-      fr: 'Jeu de gestion',
-      it: 'Gioco gestionale',
-      es: 'Juego de simulación',
-    },
-    badgeColor: 'bg-amber-100 text-amber-800 border-amber-200',
+    badge: PRICE_BADGE_ADDONS,
+    badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
     emoji: '🏕️',
     description: {
       sv: 'Ta över och rusta upp svenska campingplatser från Dals Långed till Piteå i ett mysigt och beroendeframkallande simulatorspel.',
@@ -1258,16 +1262,8 @@ export const CRAZY_CAMPER_APPS_10: CrazyCamperAppI18n[] = [
   {
     id: 'packa',
     name: 'Packa & Överlev',
-    badge: {
-      sv: 'Pussel- & Äventyrsspel',
-      en: 'Puzzle & Adventure',
-      de: 'Puzzle & Abenteuer',
-      nl: 'Puzzel & Avontuur',
-      fr: 'Puzzle & Aventure',
-      it: 'Puzzle & Avventura',
-      es: 'Puzle y Aventura',
-    },
-    badgeColor: 'bg-orange-100 text-orange-800 border-orange-200',
+    badge: PRICE_BADGE_ADDONS,
+    badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
     emoji: '🚐',
     description: {
       sv: 'Pussla ihop packningen i husbilen och klara oväntade väder- och vägäventyr runt om i Sverige.',
@@ -1283,16 +1279,8 @@ export const CRAZY_CAMPER_APPS_10: CrazyCamperAppI18n[] = [
   {
     id: 'campingcheck',
     name: 'CampingCheck',
-    badge: {
-      sv: 'Checklistor & Slalom',
-      en: 'Checklists & Slalom',
-      de: 'Checklisten & Slalom',
-      nl: 'Checklists & Slalom',
-      fr: 'Checklists & Slalom',
-      it: 'Liste di controllo & Slalom',
-      es: 'Checklists y Eslalon',
-    },
-    badgeColor: 'bg-teal-100 text-teal-800 border-teal-200',
+    badge: PRICE_BADGE_FREE,
+    badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300',
     emoji: '✅',
     description: {
       sv: 'Smarta avfärds- och ankomstkontroller för husbil och husvagn, säkerhetslistor för sommar & vinter samt det underhållande spelet Camping-slalom!',
@@ -1308,16 +1296,8 @@ export const CRAZY_CAMPER_APPS_10: CrazyCamperAppI18n[] = [
   {
     id: 'lastvikt',
     name: 'Lastvikts- & Totalviktskollen',
-    badge: {
-      sv: '100 % Gratis kalkylator',
-      en: '100% Free Calculator',
-      de: '100 % Gratis Rechner',
-      nl: '100% Gratis Calculator',
-      fr: 'Calculateur 100 % Gratuit',
-      it: 'Calcolatore 100% Gratuito',
-      es: 'Calculadora 100 % Gratuita',
-    },
-    badgeColor: 'bg-sky-100 text-sky-800 border-sky-200',
+    badge: PRICE_BADGE_FREE,
+    badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300',
     emoji: '⚖️',
     description: {
       sv: 'Räkna ut exakt lastvikt i husbil, plåtis och husvagn så att du slipper överlast och böter på resan.',
@@ -1333,15 +1313,7 @@ export const CRAZY_CAMPER_APPS_10: CrazyCamperAppI18n[] = [
   {
     id: 'campingkoket',
     name: 'Campingköket',
-    badge: {
-      sv: 'Recept & Inspiration',
-      en: 'Recipes & Cooking',
-      de: 'Rezepte & Inspiration',
-      nl: 'Recepten & Koken',
-      fr: 'Recettes & Cuisine',
-      it: 'Ricette & Cucina',
-      es: 'Recetas e Inspiración',
-    },
+    badge: PRICE_BADGE_ADDONS,
     badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
     emoji: '🍳',
     description: {
@@ -1358,16 +1330,8 @@ export const CRAZY_CAMPER_APPS_10: CrazyCamperAppI18n[] = [
   {
     id: 'resedagboken',
     name: 'Resedagboken & Karta',
-    badge: {
-      sv: 'Minnen & Rutter',
-      en: 'Travel Diary & Map',
-      de: 'Reisetagebuch & Karte',
-      nl: 'Reisdagboek & Kaart',
-      fr: 'Carnet de voyage',
-      it: 'Diario di viaggio & Mappa',
-      es: 'Diario de viaje y Mapa',
-    },
-    badgeColor: 'bg-rose-100 text-rose-800 border-rose-200',
+    badge: PRICE_BADGE_ADDONS,
+    badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
     emoji: '📓',
     description: {
       sv: 'Spara dina favoritplatser, campingminnen, foton och resrutter på en personlig interaktiv karta.',
@@ -1383,16 +1347,8 @@ export const CRAZY_CAMPER_APPS_10: CrazyCamperAppI18n[] = [
   {
     id: 'batterikalkylator',
     name: 'Fricamping- & Batterikalkylatorn',
-    badge: {
-      sv: 'Energi & Solceller',
-      en: 'Off-Grid & Battery',
-      de: 'Batterie & Solar',
-      nl: 'Off-grid & Batterij',
-      fr: 'Énergie & Solaire',
-      it: 'Batteria & Solare',
-      es: 'Batería y Solar',
-    },
-    badgeColor: 'bg-yellow-100 text-yellow-900 border-yellow-300',
+    badge: PRICE_BADGE_FREE,
+    badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300',
     emoji: '⚡',
     description: {
       sv: 'Räkna ut elförbrukning, solceller, batteritid och hur många dygn du kan fricampa utan elstolpe.',
@@ -1405,7 +1361,26 @@ export const CRAZY_CAMPER_APPS_10: CrazyCamperAppI18n[] = [
     },
     url: 'https://batteri.crazycamper.org',
   },
+  {
+    id: 'hund',
+    name: 'Hund på Camping-guiden',
+    badge: PRICE_BADGE_FREE,
+    badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    emoji: '🐕',
+    description: {
+      sv: 'Guide och tips för hundägare på camping och i husbil – hundvänliga badplatser, regler och packlistor.',
+      en: 'Guide and advice for dog owners camping and caravanning – dog-friendly beaches, regulations, and gear checklists.',
+      de: 'Ratgeber für Camping mit Hund – hundefreundliche Badeplätze, Einreisebestimmungen und nützliche Packlisten.',
+      nl: 'Gids en handige tips voor kamperen met honden – hondvriendelijke strandjes, regels en handige paklijsten.',
+      fr: 'Guide pratique pour voyager en camping-car avec son chien – plages autorisées, règles locales et check-lists.',
+      it: 'Guida e consigli per campeggiare con il cane – spiagge dog-friendly, normative e pratiche liste bagagli.',
+      es: 'Guía y consejos para viajar en autocaravana con perro – playas caninas, normativas y listas de equipaje.',
+    },
+    url: 'https://hund.crazycamper.org',
+  },
 ];
+
+export const CRAZY_CAMPER_APPS = CRAZY_CAMPER_APPS_10;
 
 // Campsite Descriptions in all 7 languages (keeping native Swedish geographical names)
 export interface CampsiteTranslation {
