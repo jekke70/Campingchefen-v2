@@ -1097,14 +1097,70 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export default function App() {
-  // Multi-language (i18n) state persisted in localStorage
-  const [language, setLanguage] = useState<Language>(() => {
+  // Automatic language detection in strict priority order:
+  // 1) ?lang= URL parameter, 2) localStorage, 3) navigator.languages / navigator.language (7 supported), 4) 'en' fallback
+  const SUPPORTED_LANGUAGES: readonly Language[] = ['sv', 'en', 'de', 'nl', 'fr', 'it', 'es'];
+  const matchSupportedLanguage = (raw?: string | null): Language | null => {
+    if (!raw) return null;
+    const primary = raw.trim().toLowerCase().split(/[-_]/)[0];
+    return (SUPPORTED_LANGUAGES as readonly string[]).includes(primary) ? (primary as Language) : null;
+  };
+  const withLangParam = (rawUrl: string, lang: Language): string => {
     try {
-      const saved = localStorage.getItem('campingchefen_language') as Language | null;
-      if (saved && LANGUAGES.some(l => l.code === saved)) return saved;
+      const parsed = new URL(rawUrl);
+      parsed.searchParams.set('lang', lang);
+      return parsed.toString();
+    } catch {
+      const sep = rawUrl.includes('?') ? '&' : '?';
+      return `${rawUrl}${sep}lang=${encodeURIComponent(lang)}`;
+    }
+  };
+
+  const [language, setLanguage] = useState<Language>(() => {
+    // 1) URL parameter ?lang= (e.g. ?lang=de)
+    if (typeof window !== 'undefined') {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlLang = matchSupportedLanguage(params.get('lang'));
+        if (urlLang) {
+          try {
+            localStorage.setItem('campingchefen_language', urlLang);
+          } catch {}
+          return urlLang;
+        }
+      } catch {}
+    }
+
+    // 2) Saved language in localStorage
+    try {
+      const saved = matchSupportedLanguage(localStorage.getItem('campingchefen_language'));
+      if (saved) return saved;
     } catch {}
-    return 'sv';
+
+    // 3) User browser language (navigator.languages / navigator.language) matched against 7 supported languages
+    if (typeof navigator !== 'undefined') {
+      const candidates: string[] = [];
+      if (Array.isArray(navigator.languages)) {
+        candidates.push(...navigator.languages);
+      }
+      if (navigator.language) {
+        candidates.push(navigator.language);
+      }
+      for (const candidate of candidates) {
+        const matched = matchSupportedLanguage(candidate);
+        if (matched) return matched;
+      }
+    }
+
+    // 4) English fallback for all other languages
+    return 'en';
   });
+  const handleSelectLanguage = (code: Language) => {
+    setLanguage(code);
+    try {
+      localStorage.setItem('campingchefen_language', code);
+    } catch {}
+  };
   const [isLangMenuOpen, setIsLangMenuOpen] = useState<boolean>(false);
   const t = useMemo(() => getTranslation(language), [language]);
   const currentLangOption = LANGUAGES.find(l => l.code === language) || LANGUAGES[0];
@@ -1117,7 +1173,6 @@ export default function App() {
   };
   useEffect(() => {
     try {
-      localStorage.setItem('campingchefen_language', language);
       document.documentElement.lang = language;
     } catch {}
   }, [language]);
@@ -4176,7 +4231,7 @@ export default function App() {
                         key={langOpt.code}
                         type="button"
                         onClick={() => {
-                          setLanguage(langOpt.code);
+                          handleSelectLanguage(langOpt.code);
                           setIsLangMenuOpen(false);
                         }}
                         className={`px-3 py-1.5 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
@@ -4286,7 +4341,7 @@ export default function App() {
                 <button
                   key={langOpt.code}
                   type="button"
-                  onClick={() => setLanguage(langOpt.code)}
+                  onClick={() => handleSelectLanguage(langOpt.code)}
                   className={`px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
                     language === langOpt.code
                       ? 'bg-[#1b4332] text-white shadow-xs'
@@ -6427,7 +6482,7 @@ export default function App() {
                       )}
 
                       <a
-                        href={campsite.mapUrl}
+                        href={withLangParam(campsite.mapUrl, language)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-[#2d6a4f] hover:text-[#1b4332] bg-[#d8f3dc]/60 hover:bg-[#d8f3dc] px-3 py-1.5 rounded-xl transition-colors self-start shadow-xs"
@@ -7623,7 +7678,7 @@ export default function App() {
               </p>
 
               <a
-                href="https://app.crazycamper.org"
+                href={withLangParam('https://app.crazycamper.org', language)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full bg-[#bc6c25] hover:bg-[#9c551b] text-white font-bold py-2.5 rounded-xl text-center text-xs transition-colors flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
@@ -7760,7 +7815,7 @@ export default function App() {
             </div>
             <div className="flex flex-col gap-3">
               <a
-                href="https://crazycamper.org"
+                href={withLangParam('https://crazycamper.org', language)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full bg-[#d8f3dc] hover:bg-[#b7e4c7] text-[#1b4332] font-bold py-3 rounded-xl shadow-xs transition-colors text-xs flex items-center justify-center gap-2"
@@ -7935,7 +7990,7 @@ export default function App() {
               <h3 className="font-bold text-sm text-[#1b4332] mt-1">5. Radering av data &amp; Kontakt</h3>
               <p>
                 Du kan när som helst radera all lokalt sparad speldata genom knappen <em>Starta om karriär</em> eller genom att rensa webbplatsdata i din webbläsare. Vid frågor är du välkommen att kontakta oss via{' '}
-                <a href="https://crazycamper.org" target="_blank" rel="noopener noreferrer" className="text-[#1b4332] font-semibold underline">
+                <a href={withLangParam('https://crazycamper.org', language)} target="_blank" rel="noopener noreferrer" className="text-[#1b4332] font-semibold underline">
                   crazycamper.org
                 </a>.
               </p>
@@ -8346,7 +8401,7 @@ export default function App() {
                 return (
                   <a
                     key={appItem.id}
-                    href={appItem.url}
+                    href={withLangParam(appItem.url, language)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`group bg-white rounded-2xl p-4 sm:p-5 border-2 transition-all duration-200 flex flex-col justify-between gap-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 ${
@@ -8399,7 +8454,7 @@ export default function App() {
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <a
-                href="https://crazycamper.org"
+                href={withLangParam('https://crazycamper.org', language)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-xs font-bold text-[#2d6a4f] hover:underline"
