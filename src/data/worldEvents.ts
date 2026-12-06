@@ -71,6 +71,9 @@ export interface WorldEventContext {
   serviceDirtDays: number;
   seenEventIds: string[];
   costFactor: number;
+  money: number;
+  netIncome: number;
+  unpaidLawnInvoice?: number;
 }
 
 const PLOT_LABELS_SV: Record<WorldEventPlotType, { singular: string; definite: string }> = {
@@ -157,12 +160,27 @@ export const rollDirectWorldEvent = (ctx: WorldEventContext): WorldEventOutcome 
     serviceDirtDays,
     seenEventIds,
     costFactor,
+    money,
+    netIncome,
+    unpaidLawnInvoice = 0,
   } = ctx;
 
   const region = getRegionalPress(campsiteId);
   const intactBuilt = plots.filter(isIntactBuilt);
   const intactByType = (types: WorldEventPlotType[]) =>
     intactBuilt.filter(p => types.includes(p.type));
+  const intactCampingPlots = intactByType(['tent', 'rv', 'vip']);
+
+  // Financial hardship safeguard: never trigger costly/destructive world events (which have no free option)
+  // when the player has low funds, low daily net income, unpaid debt, or a tiny starter campsite (< 4 built plots).
+  const minHealthyCash = Math.round(1200 * costFactor);
+  const minHealthyNetIncome = Math.round(350 * costFactor);
+  const allowCostlyEvents =
+    unpaidLawnInvoice <= 0 &&
+    intactBuilt.length >= 4 &&
+    money >= minHealthyCash &&
+    netIncome >= minHealthyNetIncome;
+  const canSafelyHitCampingPlot = intactCampingPlots.length >= 2;
 
   const candidates: EventCandidate[] = [];
 
@@ -171,17 +189,17 @@ export const rollDirectWorldEvent = (ctx: WorldEventContext): WorldEventOutcome 
   const pierPlot = intactByType(['pier'])[0];
   const fallbackDestroyTarget =
     golfPlot ||
-    intactByType(['beachvolley', 'canoe', 'kiosk', 'tent']).find(
+    intactByType(canSafelyHitCampingPlot ? ['beachvolley', 'canoe', 'kiosk', 'tent'] : ['beachvolley', 'canoe', 'kiosk']).find(
       p => terrain[p.id] === 'beach' || terrain[p.id] === 'water'
     ) ||
-    intactByType(['beachvolley', 'kiosk', 'tent'])[0];
+    intactByType(canSafelyHitCampingPlot ? ['beachvolley', 'kiosk', 'tent'] : ['beachvolley', 'kiosk'])[0];
   const fallbackDamageTarget =
     pierPlot ||
-    intactByType(['canoe', 'sauna', 'kiosk', 'rv', 'service']).find(
+    intactByType(canSafelyHitCampingPlot ? ['canoe', 'sauna', 'kiosk', 'rv', 'service'] : ['canoe', 'sauna', 'kiosk', 'service']).find(
       p => p.id !== fallbackDestroyTarget?.id
     );
 
-  if (fallbackDestroyTarget || fallbackDamageTarget) {
+  if (allowCostlyEvents && (fallbackDestroyTarget || fallbackDamageTarget)) {
     // Give higher priority when player actually built golf or pier so they get the signature experience!
     const floodWeight = golfPlot && pierPlot ? 3.2 : golfPlot || pierPlot ? 2.2 : 1.1;
     candidates.push({
@@ -275,7 +293,7 @@ export const rollDirectWorldEvent = (ctx: WorldEventContext): WorldEventOutcome 
   }
 
   // 2. LIGHTNING STRIKE ON SPECIFIC PLOT (Exact user scenario: lightning on plot #X, guests safe, 600 kr insurance deductible)
-  if (intactBuilt.length > 0) {
+  if (allowCostlyEvents && intactBuilt.length > 0 && money >= 1500) {
     const occupiedPlots = intactBuilt.filter(p => guests.some(g => g.plotId === p.id));
     const campingPlots = intactByType(['rv', 'tent', 'vip']);
     const lightningTarget =
@@ -322,8 +340,8 @@ export const rollDirectWorldEvent = (ctx: WorldEventContext): WorldEventOutcome 
   }
 
   // 3. FALLEN PINE TREE DESTROYS A PLOT (Clear debris -> build anything!)
-  const pineTargets = intactByType(['tent', 'rv', 'kiosk', 'beachvolley']);
-  if (pineTargets.length > 0) {
+  const pineTargets = intactByType(canSafelyHitCampingPlot ? ['tent', 'rv', 'kiosk', 'beachvolley'] : ['kiosk', 'beachvolley']);
+  if (allowCostlyEvents && pineTargets.length > 0) {
     const target = pickRandom(pineTargets);
     const lbl = PLOT_LABELS_SV[target.type];
     const clearCost = getClearCostForType(target.type, costFactor);
@@ -382,7 +400,7 @@ export const rollDirectWorldEvent = (ctx: WorldEventContext): WorldEventOutcome 
     'shellfish',
     'beachvolley',
   ]);
-  if (stormTargets.length > 0) {
+  if (allowCostlyEvents && stormTargets.length > 0) {
     const target = pickRandom(stormTargets);
     const lbl = PLOT_LABELS_SV[target.type];
     const repairCost = getRepairCostForType(target.type, costFactor);
@@ -431,9 +449,10 @@ export const rollDirectWorldEvent = (ctx: WorldEventContext): WorldEventOutcome 
 
   // 5. POWER GRID SURGE DAMAGES 1-2 RV / VIP ELECTRIC POSTS
   const electricPlots = intactByType(['rv', 'vip']);
-  if (electricPlots.length > 0) {
+  if (allowCostlyEvents && canSafelyHitCampingPlot && electricPlots.length > 0) {
     const shuffled = [...electricPlots].sort(() => Math.random() - 0.5);
-    const affected = shuffled.slice(0, Math.min(2, shuffled.length));
+    const maxAffected = Math.min(2, Math.max(1, intactCampingPlots.length - 1), shuffled.length);
+    const affected = shuffled.slice(0, maxAffected);
     const repairCost = scaleCost(250, costFactor);
     const plotNumsLabel = affected.map(p => `#${p.id + 1}`).join(' och ');
 
@@ -478,7 +497,7 @@ export const rollDirectWorldEvent = (ctx: WorldEventContext): WorldEventOutcome 
 
   // 6. WATER PIPE BURST IN SERVICE HOUSE / RESTAURANT / SPA / SHELLFISH
   const waterBuildings = intactByType(['service', 'restaurant', 'shellfish', 'spa']);
-  if (waterBuildings.length > 0) {
+  if (allowCostlyEvents && waterBuildings.length > 0) {
     const target = pickRandom(waterBuildings);
     const lbl = PLOT_LABELS_SV[target.type];
     const repairCost = scaleCost(450, costFactor);
@@ -525,8 +544,8 @@ export const rollDirectWorldEvent = (ctx: WorldEventContext): WorldEventOutcome 
   }
 
   // 7. WILD BOAR RAID (Tears up turf + destroys a golf/tent plot OR fence repair bill)
-  if (intactBuilt.length > 0) {
-    const boarTarget = intactByType(['golf', 'tent', 'beachvolley'])[0];
+  if (allowCostlyEvents && intactBuilt.length > 0) {
+    const boarTarget = intactByType(canSafelyHitCampingPlot ? ['golf', 'tent', 'beachvolley'] : ['golf', 'beachvolley'])[0];
     const clearCost = boarTarget ? getClearCostForType(boarTarget.type, costFactor) : 0;
     const fenceCost = scaleCost(350, costFactor);
 
@@ -608,8 +627,8 @@ export const rollDirectWorldEvent = (ctx: WorldEventContext): WorldEventOutcome 
   }
 
   // 8. MOSQUITO INVASION AFTER RAIN (Negative operational hit)
-  if (guests.length >= 2) {
-    const trapCost = scaleCost(300, costFactor);
+  const trapCost = scaleCost(300, costFactor);
+  if (allowCostlyEvents && guests.length >= 2 && money >= trapCost * 2.5) {
     candidates.push({
       id: 'mosquito_invasion',
       weight: 0.95,

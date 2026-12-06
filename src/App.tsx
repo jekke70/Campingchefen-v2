@@ -3834,16 +3834,23 @@ export default function App() {
       }
     ];
 
+    // When funds are tight, only allow guest problems that include at least one free (0 kr) option
+    const isFinanciallyStrained = moneyRef.current < Math.round(1200 * costFactor) || unpaidLawnInvoice > 0;
+    const eligibleProblems = isFinanciallyStrained
+      ? problemsList.filter(p => p.options.some(o => o.cost === 0))
+      : problemsList;
+    const baseProblems = eligibleProblems.length > 0 ? eligibleProblems : problemsList;
+
     // Rolling anti-repetition memory across last 10 events so players never see quick repeats
     const recentSet = new Set(recentProblemScenesRef.current);
-    const freshCandidates = problemsList.filter(p => !recentSet.has(p.sceneKey));
-    const fallbackCandidates = problemsList.filter(p => p.sceneKey !== lastProblemSceneRef.current);
+    const freshCandidates = baseProblems.filter(p => !recentSet.has(p.sceneKey));
+    const fallbackCandidates = baseProblems.filter(p => p.sceneKey !== lastProblemSceneRef.current);
     const pool =
       freshCandidates.length > 0
         ? freshCandidates
         : fallbackCandidates.length > 0
         ? fallbackCandidates
-        : problemsList;
+        : baseProblems;
     const p = pool[Math.floor(Math.random() * pool.length)];
     lastProblemSceneRef.current = p.sceneKey;
     recentProblemScenesRef.current = [...recentProblemScenesRef.current.slice(-9), p.sceneKey];
@@ -4217,7 +4224,29 @@ export default function App() {
     const rawTotalIncome = tentIncome + rvIncome + vipIncome + kioskBonus + saunaBonus + golfBonus + restaurantBonus + pubBonus + shellfishBonus + spaBonus + pierBonus + canoeBonus + beachvolleyBonus;
     const totalIncome = Math.round(rawTotalIncome * revenueFactor);
 
-    const maintenanceCost = currentCampsite.id >= 3 ? Math.round(300 * costFactor) : 0;
+    // Scaled maintenance on campsite 3+: 0 kr while starting out (< 4 operational built plots),
+    // then scales gradually per operational plot up to 300 × costFactor, and never exceeds 35% of daily gross income
+    const operationalBuiltCount =
+      tentPlots +
+      rvPlots +
+      vipPlots +
+      serviceCount +
+      kioskCount +
+      saunaCount +
+      golfCount +
+      restaurantCount +
+      pubCount +
+      shellfishCount +
+      spaCount +
+      pierCount +
+      canoeCount +
+      beachvolleyCount;
+    const rawMaintenanceCost =
+      currentCampsite.id >= 3 && operationalBuiltCount >= 4
+        ? Math.round(Math.min(300, operationalBuiltCount * 22) * costFactor)
+        : 0;
+    const maintenanceCost =
+      totalIncome > 0 ? Math.min(rawMaintenanceCost, Math.floor(totalIncome * 0.35)) : 0;
     const netIncome = totalIncome - maintenanceCost;
 
     // Campers can only complain about lack of development when guests are actually staying AND positive money is coming in
@@ -4500,6 +4529,9 @@ export default function App() {
         serviceDirtDays: nextDirtDays,
         seenEventIds: seenWorldEventIds,
         costFactor,
+        money: moneyRef.current,
+        netIncome,
+        unpaidLawnInvoice,
       });
 
       if (worldOutcome) {
