@@ -611,10 +611,12 @@ interface GuestProblem {
   }[];
 }
 
-// Service house cleaning staircase: Dag 1 = 50 kr, Dag 2 = 100 kr, Dag 3 = 200 kr, Dag 4 = 400 kr...
-const getServiceCleanCost = (dirtDays: number): number => {
-  if (dirtDays <= 0) return 0;
-  return 50 * Math.pow(2, Math.min(dirtDays - 1, 10));
+// Service house cleaning staircase per service house:
+// 1 servicehus: Dag 1 = 50 kr, Dag 2 = 100 kr, Dag 3 = 200 kr, Dag 4 = 400 kr...
+// 2 servicehus (×2): Dag 1 = 100 kr, Dag 2 = 200 kr, Dag 3 = 400 kr, Dag 4 = 800 kr...
+const getServiceCleanCost = (dirtDays: number, serviceHouseCount = 1): number => {
+  if (dirtDays <= 0 || serviceHouseCount <= 0) return 0;
+  return 50 * Math.pow(2, Math.min(dirtDays - 1, 10)) * serviceHouseCount;
 };
 
 const getServiceDirtMeta = (dirtDays: number) => {
@@ -2644,6 +2646,8 @@ export default function App() {
   };
 
   const getBuiltCount = (type: PlotType): number => plots.filter(p => p.type === type).length;
+  const getOperationalServiceCount = (): number =>
+    plots.filter(p => p.type === 'service' && (!p.condition || p.condition === 'ok')).length;
   const getCampingPlotCount = (): number =>
     plots.filter(p => p.type === 'tent' || p.type === 'rv' || p.type === 'vip').length;
   const getBuildingLimit = (type: PlotType): number | null => BUILDING_LIMITS[type] ?? null;
@@ -2996,11 +3000,15 @@ export default function App() {
     setInsufficientFundsWarning(null);
     moneyRef.current = Math.max(0, moneyRef.current - cost);
     setMoney(m => Math.max(0, m - cost));
-    const shouldGrantMowRating = !mowedToday && avgGrassBeforeMow >= 20 && daysWithoutDevelopment < 3;
+    const hasDirtyServiceHouse = getOperationalServiceCount() > 0 && serviceDirtDays > 0;
+    const shouldGrantMowRating =
+      !mowedToday && avgGrassBeforeMow >= 20 && daysWithoutDevelopment < 3 && !hasDirtyServiceHouse;
     runMowAnimationAndClearGrass();
     if (shouldGrantMowRating) {
       setRating(r => Math.min(5.0, parseFloat((r + 0.1).toFixed(1))));
       addLog('🚜 Gräsklipparen körde över alla tomter och klippte gräset! Gästerna uppskattar den fina gräsmattan.', 'success');
+    } else if (hasDirtyServiceHouse) {
+      addLog('🚜 Gräset är klippt, men servicehuset behöver städas innan betyget kan höjas.', 'warning');
     } else if (daysWithoutDevelopment >= 3) {
       addLog('🚜 Gräset är klippt, men gästerna saknar utveckling på campingen – bara gräsklippning höjer inte betyget längre.', 'warning');
     } else {
@@ -3049,14 +3057,20 @@ export default function App() {
     );
   };
 
-  // Clean service house (exact doubling staircase: Dag 1 = 50 kr, Dag 2 = 100 kr, Dag 3 = 200 kr, Dag 4 = 400 kr...)
+  // Clean service house(s) (exact doubling staircase × number of operational service houses)
   const handleCleanServiceHouse = () => {
-    if (getBuiltCount('service') === 0) return;
+    const activeServiceCount = getOperationalServiceCount();
+    if (activeServiceCount === 0) return;
     if (serviceDirtDays <= 0) {
-      addLog('✨ Servicehuset är redan skinande rent idag!', 'info');
+      addLog(
+        activeServiceCount > 1
+          ? `✨ Alla ${activeServiceCount} servicehus är redan skinande rena idag!`
+          : '✨ Servicehuset är redan skinande rent idag!',
+        'info'
+      );
       return;
     }
-    const cost = getServiceCleanCost(serviceDirtDays);
+    const cost = getServiceCleanCost(serviceDirtDays, activeServiceCount);
     if (money < cost) {
       notifyInsufficientFunds(cost);
       return;
@@ -3089,7 +3103,12 @@ export default function App() {
       if (wasDailyClean) {
         setRating(r => Math.min(5.0, parseFloat((r + 0.1).toFixed(1))));
       }
-      addLog(`🧹 Städade servicehuset (${cost.toLocaleString()} kr) — nu skinande rent och fräscht!`, 'success');
+      addLog(
+        activeServiceCount > 1
+          ? `🧹 Städade ${activeServiceCount} servicehus (${cost.toLocaleString()} kr) — nu skinande rent och fräscht!`
+          : `🧹 Städade servicehuset (${cost.toLocaleString()} kr) — nu skinande rent och fräscht!`,
+        'success'
+      );
     }
     soundFX.playCash();
   };
@@ -4057,28 +4076,32 @@ export default function App() {
     } else if (avgGrass > 60) {
       unmownGrassPenalty = 0.2;
       ratingMod -= 0.2;
-    } else if (avgGrass < 20 && nextStagnationDays === 0) {
+    } else if (avgGrass < 20 && nextStagnationDays === 0 && (serviceCount === 0 || serviceDirtDays === 0)) {
       ratingMod += 0.1;
     }
 
     // Service house cleanliness rating penalty staircase:
     // Clean (Dag 0): +0.15/service house | Uncleaned Dag 1: -0.1 | Dag 2: -0.2 | Dag 3: -0.4 | Dag 4+: -0.6
+    // Never penalize for not cleaning when there were no guests on the campsite (no usage & no guest income)
+    const hadGuestsOvernight = guests.length > 0;
     let serviceRatingPenalty = 0;
     if (serviceCount > 0) {
       if (serviceDirtDays === 0) {
         ratingMod += serviceCount * 0.15;
-      } else if (serviceDirtDays === 1) {
-        serviceRatingPenalty = 0.1;
-        ratingMod -= 0.1;
-      } else if (serviceDirtDays === 2) {
-        serviceRatingPenalty = 0.2;
-        ratingMod -= 0.2;
-      } else if (serviceDirtDays === 3) {
-        serviceRatingPenalty = 0.4;
-        ratingMod -= 0.4;
-      } else {
-        serviceRatingPenalty = 0.6;
-        ratingMod -= 0.6;
+      } else if (hadGuestsOvernight) {
+        if (serviceDirtDays === 1) {
+          serviceRatingPenalty = 0.1;
+          ratingMod -= 0.1;
+        } else if (serviceDirtDays === 2) {
+          serviceRatingPenalty = 0.2;
+          ratingMod -= 0.2;
+        } else if (serviceDirtDays === 3) {
+          serviceRatingPenalty = 0.4;
+          ratingMod -= 0.4;
+        } else {
+          serviceRatingPenalty = 0.6;
+          ratingMod -= 0.6;
+        }
       }
     }
 
@@ -4280,9 +4303,22 @@ export default function App() {
     let finalGuests: ActiveGuest[] = [...allCurrentGuests];
     let finalRating = currentRating;
 
-    // Increment service house dirtiness every day a service house exists
-    const nextDirtDays = serviceCount > 0 ? serviceDirtDays + 1 : 0;
+    // Increment service house dirtiness only when guests actually visit/stay on the campsite
+    const hasGuestsToday = allCurrentGuests.length > 0;
+    const hadAnyGuestsForService = hadGuestsOvernight || hasGuestsToday;
+    const hasAnyServicePlot = plots.some(p => p.type === 'service');
+    const nextDirtDays =
+      serviceCount > 0
+        ? hadAnyGuestsForService
+          ? serviceDirtDays + 1
+          : serviceDirtDays
+        : hasAnyServicePlot
+        ? serviceDirtDays
+        : 0;
     setServiceDirtDays(nextDirtDays);
+
+    const nextServiceCleanCost = getServiceCleanCost(nextDirtDays, serviceCount);
+    const serviceHouseLabel = serviceCount > 1 ? `${serviceCount} servicehus` : 'servicehus';
 
     const sampleReviews = newCheckoutReviews.length > 0
       ? newCheckoutReviews.map(r => r.text)
@@ -4290,8 +4326,12 @@ export default function App() {
       ? [`Campare klagar på att campingen inte utvecklats på ${nextStagnationDays} dagar och funderar på att flytta!`]
       : nextDaysWithoutMowing >= 2
       ? [`Gräset har inte klippts på ${nextDaysWithoutMowing} dagar – betyget sjunker!`]
-      : serviceCount > 0 && nextDirtDays >= 2
-      ? [`Servicehuset har inte städats på ${nextDirtDays} dagar (kostnad nu: ${getServiceCleanCost(nextDirtDays)} kr).`]
+      : serviceCount > 0 && hadAnyGuestsForService && nextDirtDays >= 2
+      ? [
+          `${
+            serviceCount > 1 ? `Dina ${serviceCount} servicehus` : 'Servicehuset'
+          } har inte städats på ${nextDirtDays} dagar (kostnad nu: ${nextServiceCleanCost} kr).`
+        ]
       : ["Lugn och harmonisk natt."];
 
     const extraNotes: string[] = [];
@@ -4300,8 +4340,8 @@ export default function App() {
       if (pubClosedForEvening) extraNotes.push('Pub (18+): stängd ikväll (0 kr)');
       else extraNotes.push(`Pub (18+): +${pubBonus} kr (${adultGuests18Plus} vuxna)`);
     }
-    if (serviceCount > 0 && nextDirtDays >= 1) {
-      extraNotes.push(`🧹 Städning servicehus (Dag ${nextDirtDays}): ${getServiceCleanCost(nextDirtDays)} kr`);
+    if (serviceCount > 0 && hadAnyGuestsForService && nextDirtDays >= 1) {
+      extraNotes.push(`🧹 Städning ${serviceHouseLabel} (Dag ${nextDirtDays}): ${nextServiceCleanCost} kr`);
     }
     if (unmownGrassPenalty > 0) {
       extraNotes.push(`🌿 Oklippt gräs (Dag ${nextDaysWithoutMowing}): -${unmownGrassPenalty.toFixed(1)} ⭐`);
@@ -4327,7 +4367,7 @@ export default function App() {
     }
     if (serviceCount > 0 && serviceRatingPenalty > 0) {
       addLog(
-        `🧹 Ostädat servicehus (Dag ${serviceDirtDays}): -${serviceRatingPenalty.toFixed(1)} ⭐ i betyg! Städpris nu: ${getServiceCleanCost(nextDirtDays)} kr.`,
+        `🧹 Ostädat ${serviceCount > 1 ? `(${serviceCount} servicehus, ` : 'servicehus ('}Dag ${serviceDirtDays}): -${serviceRatingPenalty.toFixed(1)} ⭐ i betyg! Städpris nu: ${nextServiceCleanCost} kr.`,
         'warning'
       );
     }
@@ -4359,9 +4399,14 @@ export default function App() {
     }
     setDay(nextDay);
 
-    // Newspaper Popup #1: After Day 4 without cleaning the Service House -> local press scandal!
+    // Newspaper Popup #1: After Day 4 without cleaning the Service House -> local press scandal (only when guests actually stayed!)
     let newspaperOpenedThisMorning = false;
-    if (serviceCount > 0 && serviceDirtDays >= 4 && !serviceScandalPublished) {
+    if (
+      serviceCount > 0 &&
+      hadGuestsOvernight &&
+      serviceDirtDays >= 4 &&
+      !serviceScandalPublished
+    ) {
       setServiceScandalPublished(true);
       setActiveNewspaper(
         createServiceScandalArticle(currentCampsite.id, currentCampsite.name, nextDay, serviceDirtDays, nextServiceLostRating)
@@ -4534,7 +4579,7 @@ export default function App() {
     const isEligibleDayForProblem = day > 1 && nextDay > 2 && daysSinceLastProblem >= 3;
     if (
       forceRegularProblem ||
-      (!skipProblemRoll && !newspaperOpenedThisMorning && !shouldRequireLawnCompany && hasBuiltPlots && isEligibleDayForProblem && Math.random() < 0.22)
+      (!skipProblemRoll && !newspaperOpenedThisMorning && !shouldRequireLawnCompany && hasBuiltPlots && finalGuests.length > 0 && isEligibleDayForProblem && Math.random() < 0.22)
     ) {
       setLastProblemDay(nextDay);
       setTimeout(() => {
@@ -6248,15 +6293,16 @@ export default function App() {
                           </div>
                         )}
 
-                        {!isTerrainEditMode && plot.type === 'service' && serviceDirtDays > 0 && (() => {
+                        {!isTerrainEditMode && plot.type === 'service' && (!plot.condition || plot.condition === 'ok') && serviceDirtDays > 0 && (() => {
                           const dirtMeta = getServiceDirtMeta(serviceDirtDays);
+                          const activeServiceCount = Math.max(1, getOperationalServiceCount());
                           return (
                             <>
                               <span
                                 className={`absolute -top-0.5 -right-0.5 z-20 text-[8px] px-1 rounded-full font-bold shadow leading-tight ${
                                   serviceDirtDays >= 3 ? 'bg-red-600 text-white animate-pulse' : 'bg-amber-500 text-white'
                                 }`}
-                                title={`Servicehus: ${dirtMeta.label} (${getServiceCleanCost(serviceDirtDays)} kr)`}
+                                title={`${activeServiceCount > 1 ? `${activeServiceCount} servicehus (×${activeServiceCount})` : 'Servicehus'}: ${dirtMeta.label} (${getServiceCleanCost(serviceDirtDays, activeServiceCount)} kr)`}
                               >
                                 {dirtMeta.emoji}
                               </span>
@@ -6300,10 +6346,15 @@ export default function App() {
                   }}
                 />
 
-                {/* Fixed "Städa servicehus" button docked at bottom-left on sm+ whenever a Servicehus is built */}
-                {getBuiltCount('service') > 0 && (() => {
-                  const cleanCost = getServiceCleanCost(serviceDirtDays);
+                {/* Fixed "Städa servicehus" button docked at bottom-left on sm+ whenever an operational Servicehus is built */}
+                {getOperationalServiceCount() > 0 && (() => {
+                  const activeServiceCount = getOperationalServiceCount();
+                  const cleanCost = getServiceCleanCost(serviceDirtDays, activeServiceCount);
                   const dirtMeta = getServiceDirtMeta(serviceDirtDays);
+                  const d1 = 50 * activeServiceCount;
+                  const d2 = 100 * activeServiceCount;
+                  const d3 = 200 * activeServiceCount;
+                  const d4 = 400 * activeServiceCount;
                   return (
                     <div
                       onMouseDown={(e) => e.stopPropagation()}
@@ -6329,13 +6380,15 @@ export default function App() {
                             ? 'bg-red-700/95 hover:bg-red-800 text-white border-amber-300 animate-pulse cursor-pointer active:scale-[0.98]'
                             : 'bg-purple-800/95 hover:bg-purple-900 text-white border-purple-200/90 cursor-pointer active:scale-[0.98]'
                         }`}
-                        title={`Servicehus: ${dirtMeta.label} · Dag 1: 50 kr → Dag 2: 100 kr → Dag 3: 200 kr → Dag 4: 400 kr`}
+                        title={`${activeServiceCount > 1 ? `${activeServiceCount} servicehus (×${activeServiceCount})` : 'Servicehus'}: ${dirtMeta.label} · Dag 1: ${d1} kr → Dag 2: ${d2} kr → Dag 3: ${d3} kr → Dag 4: ${d4} kr`}
                       >
                         <span>{dirtMeta.emoji}</span>
                         <span>
                           {serviceDirtDays === 0
-                            ? 'Servicehus rent'
-                            : `Städa servicehus (${cleanCost} ${t.moneyLabel})`}
+                            ? activeServiceCount > 1
+                              ? `${activeServiceCount} servicehus rena`
+                              : 'Servicehus rent'
+                            : `Städa ${activeServiceCount > 1 ? `${activeServiceCount} servicehus` : 'servicehus'} (${cleanCost} ${t.moneyLabel})`}
                         </span>
                       </button>
                     </div>
@@ -6676,8 +6729,9 @@ export default function App() {
                       const upgradeLimit = upgradeInfo ? getBuildingLimit(upgradeInfo.targetType) : null;
                       const upgradeCount = upgradeInfo ? getBuiltCount(upgradeInfo.targetType) : 0;
                       const isUpgradeMaxed = upgradeLimit !== null && upgradeCount >= upgradeLimit;
+                      const activeServiceCount = Math.max(1, getOperationalServiceCount());
                       const serviceMeta = getServiceDirtMeta(serviceDirtDays);
-                      const serviceCleanCost = getServiceCleanCost(serviceDirtDays);
+                      const serviceCleanCost = getServiceCleanCost(serviceDirtDays, activeServiceCount);
                       const isDamaged = selectedPlot.condition === 'damaged';
                       const isDestroyed = selectedPlot.condition === 'destroyed';
                       const repairCost = selectedPlot.repairCost ?? Math.round(350 * costFactor);
@@ -6774,7 +6828,7 @@ export default function App() {
                                   </span>
                                 </div>
                                 <div className="text-[10px] text-stone-500">
-                                  Pristrappa: Dag 1: 50 kr → Dag 2: 100 kr → Dag 3: 200 kr → Dag 4: 400 kr
+                                  Pristrappa{activeServiceCount > 1 ? ` (${activeServiceCount} servicehus ×${activeServiceCount})` : ''}: Dag 1: {50 * activeServiceCount} kr → Dag 2: {100 * activeServiceCount} kr → Dag 3: {200 * activeServiceCount} kr → Dag 4: {400 * activeServiceCount} kr
                                 </div>
                                 {serviceDirtDays > 0 ? (
                                   <button
@@ -6783,7 +6837,9 @@ export default function App() {
                                     disabled={isCleaningAnimation}
                                     className="w-full bg-purple-700 hover:bg-purple-800 active:scale-[0.98] text-white font-bold py-1.5 px-2.5 rounded-lg text-[11px] transition-colors cursor-pointer flex items-center justify-center gap-1"
                                   >
-                                    <span>🧹 Städa servicehus nu ({serviceCleanCost} {t.moneyLabel})</span>
+                                    <span>
+                                      🧹 Städa {activeServiceCount > 1 ? `${activeServiceCount} servicehus` : 'servicehus'} nu ({serviceCleanCost} {t.moneyLabel})
+                                    </span>
                                   </button>
                                 ) : (
                                   <div className="text-[10px] font-bold text-emerald-700">
@@ -7005,8 +7061,9 @@ export default function App() {
                         </button>
                       </div>
 
-                      {getBuiltCount('service') > 0 && (() => {
-                        const cleanCost = getServiceCleanCost(serviceDirtDays);
+                      {getOperationalServiceCount() > 0 && (() => {
+                        const activeServiceCount = getOperationalServiceCount();
+                        const cleanCost = getServiceCleanCost(serviceDirtDays, activeServiceCount);
                         const dirtMeta = getServiceDirtMeta(serviceDirtDays);
                         return (
                           <button
@@ -7024,8 +7081,10 @@ export default function App() {
                             <span>{dirtMeta.emoji}</span>
                             <span>
                               {serviceDirtDays === 0
-                                ? 'Servicehuset är skinande rent idag'
-                                : `Städa servicehus · Dag ${serviceDirtDays} (${cleanCost} ${t.moneyLabel})`}
+                                ? activeServiceCount > 1
+                                  ? `Alla ${activeServiceCount} servicehus är skinande rena idag`
+                                  : 'Servicehuset är skinande rent idag'
+                                : `Städa ${activeServiceCount > 1 ? `${activeServiceCount} servicehus` : 'servicehus'} · Dag ${serviceDirtDays} (${cleanCost} ${t.moneyLabel})`}
                             </span>
                           </button>
                         );
