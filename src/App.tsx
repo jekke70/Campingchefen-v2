@@ -40,6 +40,7 @@ import {
   createServiceScandalArticle,
   createServiceApologyArticle,
   createStagnationComplaintArticle,
+  createLuxuryCampsiteArticle,
   pickCompetitorPlusArticle
 } from './data/newspaperArticles';
 import mapGotlandImg from './assets/images/map_gotland_kalkstensvik_1796421941061.jpg';
@@ -1377,6 +1378,7 @@ export default function App() {
   const [consecutiveEmptyDays, setConsecutiveEmptyDays] = useState<number>(1);
   const [lastCompetitorArticleDay, setLastCompetitorArticleDay] = useState<number>(0);
   const [seenCompetitorArticleIds, setSeenCompetitorArticleIds] = useState<string[]>([]);
+  const [praisedPlusTypesOnSite, setPraisedPlusTypesOnSite] = useState<string[]>([]);
   const [activeNewspaper, setActiveNewspaper] = useState<NewspaperArticle | null>(null);
   const [showServiceRequiredSign, setShowServiceRequiredSign] = useState<boolean>(false);
   const [isCleaningAnimation, setIsCleaningAnimation] = useState<boolean>(false);
@@ -1502,6 +1504,9 @@ export default function App() {
         if (typeof data.mowedToday === 'boolean') setMowedToday(data.mowedToday);
         if (typeof data.lawnCompanyRequired === 'boolean') setLawnCompanyRequired(data.lawnCompanyRequired);
         if (typeof data.unpaidLawnInvoice === 'number') setUnpaidLawnInvoice(Math.max(0, data.unpaidLawnInvoice));
+        if (Array.isArray(data.praisedPlusTypesOnSite)) {
+          setPraisedPlusTypesOnSite(data.praisedPlusTypesOnSite.filter((x: unknown): x is string => typeof x === 'string'));
+        }
         if (typeof data.consecutiveEmptyDays === 'number') {
           setConsecutiveEmptyDays(Math.max(0, data.consecutiveEmptyDays));
         } else if (Array.isArray(data.guests)) {
@@ -1667,6 +1672,7 @@ export default function App() {
       mowedToday,
       lawnCompanyRequired,
       unpaidLawnInvoice,
+      praisedPlusTypesOnSite,
       consecutiveEmptyDays,
       lastCompetitorArticleDay,
       seenCompetitorArticleIds,
@@ -1704,6 +1710,7 @@ export default function App() {
     mowedToday,
     lawnCompanyRequired,
     unpaidLawnInvoice,
+    praisedPlusTypesOnSite,
     consecutiveEmptyDays,
     lastCompetitorArticleDay,
     seenCompetitorArticleIds,
@@ -2076,6 +2083,7 @@ export default function App() {
     setMowedToday(false);
     setLawnCompanyRequired(false);
     setUnpaidLawnInvoice(0);
+    setPraisedPlusTypesOnSite([]);
     setConsecutiveEmptyDays(1);
     setActiveNewspaper(null);
     setShowServiceRequiredSign(false);
@@ -2163,6 +2171,7 @@ export default function App() {
     setMowedToday(false);
     setLawnCompanyRequired(false);
     setUnpaidLawnInvoice(0);
+    setPraisedPlusTypesOnSite([]);
     setConsecutiveEmptyDays(1);
     setLastCompetitorArticleDay(0);
     setSeenCompetitorArticleIds([]);
@@ -2316,6 +2325,7 @@ export default function App() {
       setMowedToday(false);
       setLawnCompanyRequired(false);
       setUnpaidLawnInvoice(0);
+      setPraisedPlusTypesOnSite([]);
       setConsecutiveEmptyDays(1);
       setActiveNewspaper(null);
       setShowServiceRequiredSign(false);
@@ -2418,6 +2428,7 @@ export default function App() {
     setMowedToday(false);
     setLawnCompanyRequired(false);
     setUnpaidLawnInvoice(0);
+    setPraisedPlusTypesOnSite([]);
     setConsecutiveEmptyDays(1);
     setActiveNewspaper(null);
     setShowServiceRequiredSign(false);
@@ -2453,6 +2464,45 @@ export default function App() {
     setDevelopedToday(true);
     setDaysWithoutDevelopment(0);
     setStagnationArticlePublished(false);
+  };
+
+  const triggerLuxuryPressFeature = (facilityType: 'spa' | 'shellfish' | 'vip') => {
+    if (praisedPlusTypesOnSite.includes(facilityType)) return;
+    const bonusConfig =
+      facilityType === 'spa'
+        ? { bonusGuests: 5, bonusDays: 4, label: 'Lyxpress: Fjäll-Spa' }
+        : facilityType === 'shellfish'
+        ? { bonusGuests: 4, bonusDays: 3, label: 'Lyxpress: Skaldjursrestaurang' }
+        : { bonusGuests: 3, bonusDays: 3, label: 'Lyxpress: VIP-satsning' };
+
+    setPraisedPlusTypesOnSite(prev => (prev.includes(facilityType) ? prev : [...prev, facilityType]));
+    setCampaigns(prev => [
+      ...prev.filter(c => c.title !== bonusConfig.label),
+      {
+        id: `luxury_press_${facilityType}_${Date.now()}`,
+        title: bonusConfig.label,
+        cost: 0,
+        durationDays: bonusConfig.bonusDays,
+        daysRemaining: bonusConfig.bonusDays,
+        description: `Tidningsartikel om ny lyxsatsning (+${bonusConfig.bonusGuests} extra gäster)`,
+        bonusGuests: bonusConfig.bonusGuests
+      }
+    ]);
+
+    const article = createLuxuryCampsiteArticle(
+      currentCampsite.id,
+      currentCampsite.name,
+      day,
+      facilityType,
+      bonusConfig.bonusGuests,
+      bonusConfig.bonusDays
+    );
+    setActiveNewspaper(article);
+    soundFX.playCash();
+    addLog(
+      `📰 ${article.paperName}: "${article.headline}" (+${bonusConfig.bonusGuests} extra gäster under ${bonusConfig.bonusDays} dagar!)`,
+      'success'
+    );
   };
 
   const isBlockedByLawnObligation = (): boolean => {
@@ -2624,6 +2674,9 @@ export default function App() {
     if (type === 'pier') setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
     if (type === 'canoe') setRating(r => Math.min(5.0, parseFloat((r + 0.25).toFixed(1))));
     if (type === 'beachvolley') setRating(r => Math.min(5.0, parseFloat((r + 0.2).toFixed(1))));
+    if (type === 'spa' || type === 'shellfish' || type === 'vip') {
+      triggerLuxuryPressFeature(type);
+    }
   };
 
   // Demolish structure
@@ -2697,6 +2750,9 @@ export default function App() {
     if (upgrade.targetType === 'restaurant') setRating(r => Math.min(5.0, parseFloat((r + 0.35).toFixed(1))));
     if (upgrade.targetType === 'shellfish') setRating(r => Math.min(5.0, parseFloat((r + 0.3).toFixed(1))));
     if (upgrade.targetType === 'canoe') setRating(r => Math.min(5.0, parseFloat((r + 0.15).toFixed(1))));
+    if (upgrade.targetType === 'spa' || upgrade.targetType === 'shellfish' || upgrade.targetType === 'vip') {
+      triggerLuxuryPressFeature(upgrade.targetType);
+    }
   };
 
   const runMowAnimationAndClearGrass = () => {
@@ -3772,10 +3828,18 @@ export default function App() {
     const avgGrass = grassPlotCount > 0 ? totalGrass / grassPlotCount : 0;
 
     // Anti-stagnation rule: players cannot just build 3 plots, mow grass, and press Next Day to keep 5 stars
-    const hasBuiltPlotsForRules = plots.some(p => p.type !== 'overgrown' && p.type !== 'cleared');
+    // Exempt once more than 75% of buildable plots are built so developed campsites can save up peacefully
+    const buildableGrassPlots = plots.filter(
+      p => (activeTerrain[p.id] ?? 'grass') === 'grass' && !isMowButtonZoneCell(p.id, activeGrid.cols, activeGrid.rows)
+    );
+    const totalBuiltPlotsCount = plots.filter(p => p.type !== 'overgrown' && p.type !== 'cleared').length;
+    const isCampsiteOver75PercentBuilt =
+      buildableGrassPlots.length === 0 || totalBuiltPlotsCount / buildableGrassPlots.length > 0.75;
+    const hasBuiltPlotsForRules = totalBuiltPlotsCount > 0;
     const hasRoomToDevelop =
-      plots.some(p => (activeTerrain[p.id] ?? 'grass') === 'grass' && (p.type === 'overgrown' || p.type === 'cleared')) ||
-      plots.some(p => Boolean(getUpgradeOption(p.type, activeTerrain[p.id] ?? 'grass')));
+      !isCampsiteOver75PercentBuilt &&
+      (plots.some(p => (activeTerrain[p.id] ?? 'grass') === 'grass' && (p.type === 'overgrown' || p.type === 'cleared')) ||
+        plots.some(p => Boolean(getUpgradeOption(p.type, activeTerrain[p.id] ?? 'grass'))));
     const nextStagnationDays =
       hasBuiltPlotsForRules && hasRoomToDevelop ? (developedToday ? 0 : daysWithoutDevelopment + 1) : 0;
     setDevelopedToday(false);
@@ -8528,6 +8592,7 @@ export default function App() {
                           setMowedToday(false);
                           setLawnCompanyRequired(false);
                           setUnpaidLawnInvoice(0);
+                          setPraisedPlusTypesOnSite([]);
                           addLog(`🛡️ [Admin] Hoppade direkt till ${c.name} (${c.location})`, 'success');
                           setShowAdminModal(false);
                         }}

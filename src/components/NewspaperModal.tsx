@@ -89,6 +89,34 @@ const EditorialIllustration: React.FC<{ kind: NewspaperIllustrationKey }> = ({ k
     );
   }
 
+  if (kind === 'luxury_praise') {
+    return (
+      <svg viewBox="0 0 360 120" className="w-full h-28 sm:h-32 block" role="img" aria-label="Illustration av en framväxande lyxcamping">
+        <rect width="360" height="120" fill="#fef7e6" />
+        {/* Warm sunrise glow */}
+        <circle cx="290" cy="30" r="20" fill="#fbbf24" opacity="0.45" />
+        <path d="M0 84 Q100 72 195 82 T360 78 L360 120 L0 120 Z" fill="#cde5d5" />
+        <path d="M0 98 Q120 92 240 100 T360 96 L360 120 L0 120 Z" fill="#7dd3fc" opacity="0.55" />
+        {/* Luxury resort pavilion */}
+        <rect x="108" y="38" width="144" height="52" rx="4" fill="#ffffff" stroke="#1b4332" strokeWidth="2" />
+        <polygon points="98,40 180,12 262,40" fill="#d97706" stroke="#1b4332" strokeWidth="2" />
+        <rect x="124" y="54" width="32" height="22" rx="2" fill="#e0f2fe" stroke="#1b4332" strokeWidth="1.5" />
+        <rect x="167" y="52" width="26" height="38" rx="2" fill="#fef3c7" stroke="#1b4332" strokeWidth="1.5" />
+        <rect x="204" y="54" width="32" height="22" rx="2" fill="#e0f2fe" stroke="#1b4332" strokeWidth="1.5" />
+        {/* Golden stars / sparkles */}
+        <path d="M72 30 L75 38 L83 41 L75 44 L72 52 L69 44 L61 41 L69 38 Z" fill="#d97706" />
+        <path d="M276 46 L278 52 L284 54 L278 56 L276 62 L274 56 L268 54 L274 52 Z" fill="#059669" />
+        <path d="M180 18 L182 23 L187 25 L182 27 L180 32 L178 27 L173 25 L178 23 Z" fill="#fef08a" />
+        {/* Arriving luxury camper */}
+        <rect x="20" y="70" width="62" height="22" rx="5" fill="#1b4332" />
+        <rect x="62" y="74" width="14" height="9" rx="1.5" fill="#fef3c7" />
+        <circle cx="34" cy="93" r="5.5" fill="#292524" />
+        <circle cx="66" cy="93" r="5.5" fill="#292524" />
+        <text x="27" y="84" fontSize="8" fill="#fef08a" fontWeight="bold">LYX</text>
+      </svg>
+    );
+  }
+
   // Competitor / Rival broadsheet editorial illustration
   const accentColor =
     kind === 'rival_spa'
@@ -134,6 +162,7 @@ export const NewspaperModal: React.FC<NewspaperModalProps> = ({
   const isScandal = article.kind === 'service_scandal';
   const isStagnation = article.kind === 'stagnation_complaint';
   const isApology = article.kind === 'service_apology';
+  const isLuxuryPraise = article.kind === 'luxury_praise';
   const isRival = article.kind === 'competitor_plus';
 
   return (
@@ -178,7 +207,7 @@ export const NewspaperModal: React.FC<NewspaperModalProps> = ({
               className={`font-serif text-2xl sm:text-[28px] font-black leading-tight text-balance ${
                 isScandal || isStagnation
                   ? 'text-red-950'
-                  : isApology
+                  : isApology || isLuxuryPraise
                   ? 'text-[#1b4332]'
                   : 'text-stone-950'
               }`}
@@ -204,6 +233,8 @@ export const NewspaperModal: React.FC<NewspaperModalProps> = ({
                 ? 'Flera gäster har redan börjat packa husvagnen efter flera dagar utan utveckling.'
                 : isApology
                 ? 'Professionella städteam ryckte ut tidigt på morgonen.'
+                : isLuxuryPraise
+                ? 'Nya exklusiva Plus-anläggningar lockar nu extra många nyfikna gäster till campingen.'
                 : `Konkurrenten ${article.rivalName || 'i grannkommunen'} drar fulla hus efter sin nya storsatsning.`}
             </div>
           </div>
@@ -265,6 +296,8 @@ export const NewspaperModal: React.FC<NewspaperModalProps> = ({
                 ? 'Förstått – dags att utveckla campingen'
                 : isApology
                 ? 'Skönt – tillbaka till campingen'
+                : isLuxuryPraise
+                ? 'Härligt – välkomna gästerna! ✨'
                 : isPlusUnlocked
                 ? 'Vi ska slå dem!'
                 : 'Lägg undan tidningen'}

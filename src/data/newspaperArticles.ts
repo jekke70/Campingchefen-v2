@@ -2,12 +2,14 @@ export type NewspaperKind =
   | 'service_scandal'
   | 'service_apology'
   | 'stagnation_complaint'
+  | 'luxury_praise'
   | 'competitor_plus';
 
 export type NewspaperIllustrationKey =
   | 'dirty_service'
   | 'clean_apology'
   | 'stagnation_campers'
+  | 'luxury_praise'
   | 'rival_spa'
   | 'rival_shellfish'
   | 'rival_vip'
@@ -239,6 +241,75 @@ export const createStagnationComplaintArticle = (
     illustration: 'stagnation_campers',
     impactBadge: `Betyget sjönk med -${ratingDrop.toFixed(1)} ⭐ · Bygg, röj, uppgradera eller marknadsför för att vända trenden`,
     impactTone: 'negative',
+  };
+};
+
+export const createLuxuryCampsiteArticle = (
+  campsiteId: number,
+  campsiteName: string,
+  day: number,
+  facilityType: 'spa' | 'shellfish' | 'vip',
+  bonusGuests: number,
+  bonusDays: number
+): NewspaperArticle => {
+  const region = getRegionalPress(campsiteId);
+
+  if (facilityType === 'spa') {
+    return {
+      id: `luxury_praise_spa_day_${day}`,
+      kind: 'luxury_praise',
+      paperName: region.paperName,
+      sectionLabel: 'Lokalnytt · Lyx & Resor',
+      day,
+      headline: `Lyxsatsning på ${campsiteName} – utvecklas mot en riktig lyxcamping!`,
+      subheadline: `Det nya Fjäll-Spaet med varm pool får gästerna att jubla och sätter campingen på kartan ${region.regionLabel}.`,
+      byline: 'Av Sofia Lindqvist, nöjes- och reseredaktör',
+      lead: `${campsiteName} tar ett stort kliv mot femstjärnig lyxcamping efter invigningen av den nya spaanläggningen.`,
+      body: `Resemagasin och campingforum hyllar redan satsningen som ett av säsongens mest spännande lyft ${region.regionLabel}. Flera nyfikna husbils- och husvagnsgäster har redan börjat boka in extra nätter för att få testa spabadet.`,
+      quote: 'Det här känns inte som en vanlig camping längre – det är en riktig lyxresort i naturen! Hit tipsar vi alla våra vänner att åka.',
+      quoteAuthor: 'Helena & Mats, husbilsgäster',
+      illustration: 'luxury_praise',
+      impactBadge: `✨ Lyxpress-effekt: +${bonusGuests} extra gäster lockas under ${bonusDays} dagar!`,
+      impactTone: 'positive',
+    };
+  }
+
+  if (facilityType === 'shellfish') {
+    return {
+      id: `luxury_praise_shellfish_day_${day}`,
+      kind: 'luxury_praise',
+      paperName: region.paperName,
+      sectionLabel: 'Lokalnytt · Mat & Resor',
+      day,
+      headline: `${campsiteName} satsar på gourmetlyx – ny skaldjursrestaurang lockar besökare!`,
+      subheadline: `Campingen tar tydliga steg mot en exklusiv lyxcamping med färska skaldjur och havskänsla ${region.regionLabel}.`,
+      byline: 'Av Sofia Lindqvist, nöjes- och reseredaktör',
+      lead: `Doften av nykokta havskräftor och räkor lockar långväga gäster när ${campsiteName} öppnar sin nya skaldjursrestaurang.`,
+      body: `Lokala matälskare och semesterfirare strömmar redan till campingen. Enligt branschbedömare gör satsningar av den här kalibern att anläggningen snabbt klättrar i anseende och utvecklas till en eftertraktad lyxcamping.`,
+      quote: 'Att kunna sitta ute i kvällssolen och äta färska skaldjur direkt på campingen är ren guldkant på semestern!',
+      quoteAuthor: 'Restauranggäst på premiärkvällen',
+      illustration: 'luxury_praise',
+      impactBadge: `✨ Lyxpress-effekt: +${bonusGuests} extra gäster lockas under ${bonusDays} dagar!`,
+      impactTone: 'positive',
+    };
+  }
+
+  return {
+    id: `luxury_praise_vip_day_${day}`,
+    kind: 'luxury_praise',
+    paperName: region.paperName,
+    sectionLabel: 'Lokalnytt · Campingnytt',
+    day,
+    headline: `VIP-lyx på ${campsiteName} – campingen tar klivet mot toppklass!`,
+    subheadline: `Nya exklusiva VIP-ställplatser med extra komfort gör att campingen nu omtalas som en framväxande lyxcamping.`,
+    byline: 'Av Sofia Lindqvist, nöjes- och reseredaktör',
+    lead: `${campsiteName} fortsätter att imponera med nya påkostade VIP-platser som ger husbils- och husvagnsgäster extra utrymme och premiumservice.`,
+    body: `Nyheten sprider sig snabbt bland campare ${region.regionLabel} och i sociala medier. Många berömmer ambitionsnivån och flera nya sällskap väntas rulla in de kommande dagarna för att uppleva lyxkänslan.`,
+    quote: 'Man märker verkligen att campingchefen satsar på kvalitet! De nya VIP-platserna lyfter hela campingen till en helt ny nivå.',
+    quoteAuthor: 'Anders & Carina, långväga besökare',
+    illustration: 'luxury_praise',
+    impactBadge: `✨ Lyxpress-effekt: +${bonusGuests} extra gäster lockas under ${bonusDays} dagar!`,
+    impactTone: 'positive',
   };
 };
 
