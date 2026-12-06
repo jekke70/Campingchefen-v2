@@ -3001,15 +3001,16 @@ export default function App() {
     moneyRef.current = Math.max(0, moneyRef.current - cost);
     setMoney(m => Math.max(0, m - cost));
     const hasDirtyServiceHouse = getOperationalServiceCount() > 0 && serviceDirtDays > 0;
+    const isStagnantWithGuests = daysWithoutDevelopment >= 3 && guests.length > 0;
     const shouldGrantMowRating =
-      !mowedToday && avgGrassBeforeMow >= 20 && daysWithoutDevelopment < 3 && !hasDirtyServiceHouse;
+      !mowedToday && avgGrassBeforeMow >= 20 && !isStagnantWithGuests && !hasDirtyServiceHouse;
     runMowAnimationAndClearGrass();
     if (shouldGrantMowRating) {
       setRating(r => Math.min(5.0, parseFloat((r + 0.1).toFixed(1))));
       addLog('🚜 Gräsklipparen körde över alla tomter och klippte gräset! Gästerna uppskattar den fina gräsmattan.', 'success');
     } else if (hasDirtyServiceHouse) {
       addLog('🚜 Gräset är klippt, men servicehuset behöver städas innan betyget kan höjas.', 'warning');
-    } else if (daysWithoutDevelopment >= 3) {
+    } else if (isStagnantWithGuests) {
       addLog('🚜 Gräset är klippt, men gästerna saknar utveckling på campingen – bara gräsklippning höjer inte betyget längre.', 'warning');
     } else {
       addLog('🚜 Gräsklipparen körde över alla tomter och klippte gräset.', 'success');
@@ -4033,9 +4034,11 @@ export default function App() {
     });
 
     const avgGrass = grassPlotCount > 0 ? totalGrass / grassPlotCount : 0;
+    const hadGuestsOvernight = guests.length > 0;
 
     // Anti-stagnation rule: players cannot just build 3 plots, mow grass, and press Next Day to keep 5 stars
-    // Exempt once more than 75% of buildable plots are built so developed campsites can save up peacefully
+    // Exempt once more than 75% of buildable plots are built so developed campsites can save up peacefully,
+    // and never triggered when there are no guests or no money coming in!
     const buildableGrassPlots = plots.filter(
       p => (activeTerrain[p.id] ?? 'grass') === 'grass' && !isMowButtonZoneCell(p.id, activeGrid.cols, activeGrid.rows)
     );
@@ -4047,10 +4050,6 @@ export default function App() {
       !isCampsiteOver75PercentBuilt &&
       (plots.some(p => (activeTerrain[p.id] ?? 'grass') === 'grass' && (p.type === 'overgrown' || p.type === 'cleared')) ||
         plots.some(p => Boolean(getUpgradeOption(p.type, activeTerrain[p.id] ?? 'grass'))));
-    const nextStagnationDays =
-      hasBuiltPlotsForRules && hasRoomToDevelop ? (developedToday ? 0 : daysWithoutDevelopment + 1) : 0;
-    setDevelopedToday(false);
-    setDaysWithoutDevelopment(nextStagnationDays);
 
     // Unmown grass tracker: if player doesn't mow grass at all, rating drops and after 4 days a firm (1 000 kr) MUST be hired
     const nextDaysWithoutMowing = grassPlotCount > 0 ? (mowedToday ? 0 : daysWithoutMowing + 1) : 0;
@@ -4058,55 +4057,38 @@ export default function App() {
     setDaysWithoutMowing(nextDaysWithoutMowing);
     const shouldRequireLawnCompany = grassPlotCount > 0 && nextDaysWithoutMowing >= 4;
 
-    let stagnationRatingPenalty = 0;
-    if (nextStagnationDays >= 4) {
-      stagnationRatingPenalty = nextStagnationDays === 4 ? 0.3 : nextStagnationDays === 5 ? 0.4 : 0.5;
-      // Campers start moving out early when the campsite hasn't developed for 4+ days
-      if (remainingGuests.length > 0) {
-        const earlyLeaver = remainingGuests.pop();
-        if (earlyLeaver) newlyDeparted.push(earlyLeaver);
-      }
-    }
-
     let unmownGrassPenalty = 0;
-    let ratingMod = 0;
+    let baseRatingMod = 0;
     if (nextDaysWithoutMowing >= 2) {
       unmownGrassPenalty = nextDaysWithoutMowing >= 4 ? 0.4 : nextDaysWithoutMowing === 3 ? 0.3 : 0.2;
-      ratingMod -= unmownGrassPenalty;
+      baseRatingMod -= unmownGrassPenalty;
     } else if (avgGrass > 60) {
       unmownGrassPenalty = 0.2;
-      ratingMod -= 0.2;
-    } else if (avgGrass < 20 && nextStagnationDays === 0 && (serviceCount === 0 || serviceDirtDays === 0)) {
-      ratingMod += 0.1;
+      baseRatingMod -= 0.2;
     }
 
     // Service house cleanliness rating penalty staircase:
     // Clean (Dag 0): +0.15/service house | Uncleaned Dag 1: -0.1 | Dag 2: -0.2 | Dag 3: -0.4 | Dag 4+: -0.6
     // Never penalize for not cleaning when there were no guests on the campsite (no usage & no guest income)
-    const hadGuestsOvernight = guests.length > 0;
     let serviceRatingPenalty = 0;
     if (serviceCount > 0) {
       if (serviceDirtDays === 0) {
-        ratingMod += serviceCount * 0.15;
+        baseRatingMod += serviceCount * 0.15;
       } else if (hadGuestsOvernight) {
         if (serviceDirtDays === 1) {
           serviceRatingPenalty = 0.1;
-          ratingMod -= 0.1;
+          baseRatingMod -= 0.1;
         } else if (serviceDirtDays === 2) {
           serviceRatingPenalty = 0.2;
-          ratingMod -= 0.2;
+          baseRatingMod -= 0.2;
         } else if (serviceDirtDays === 3) {
           serviceRatingPenalty = 0.4;
-          ratingMod -= 0.4;
+          baseRatingMod -= 0.4;
         } else {
           serviceRatingPenalty = 0.6;
-          ratingMod -= 0.6;
+          baseRatingMod -= 0.6;
         }
       }
-    }
-
-    if (stagnationRatingPenalty > 0) {
-      ratingMod = Math.min(-0.2, ratingMod - stagnationRatingPenalty);
     }
 
     const nextServiceLostRating =
@@ -4117,53 +4099,7 @@ export default function App() {
         : serviceLostRating;
     setServiceLostRating(nextServiceLostRating);
 
-    const currentRating = Math.max(1.0, Math.min(5.0, parseFloat((rating + ratingMod).toFixed(1))));
-    setRating(currentRating);
-
-    const newCheckoutReviews: GuestReviewItem[] = newlyDeparted.map(g => {
-      const stars = Math.min(
-        5,
-        Math.max(1, Math.round(currentRating + (Math.random() * 0.6 - 0.3)))
-      );
-      if (nextStagnationDays >= 4) {
-        return {
-          id: Date.now().toString() + Math.random(),
-          guestName: g.name,
-          rating: Math.min(stars, 2),
-          text: 'Campingen utvecklas inte alls – det räcker inte att bara klippa gräset. Vi funderar på att flytta till en annan camping!',
-          day
-        };
-      }
-      if (nextDaysWithoutMowing >= 2) {
-        return {
-          id: Date.now().toString() + Math.random(),
-          guestName: g.name,
-          rating: Math.min(stars, 2),
-          text: 'Gräset har inte klippts på flera dagar och når snart upp till knäna! Betyget får dras ner.',
-          day
-        };
-      }
-      const possibleTexts = [
-        "Mysig stämning vid sjön! Hit kommer vi garanterat igen.",
-        "Fint läge och trevlig personal. Rekommenderas starkt!",
-        "Helt okej ställe, men gräset kunde ha varit lite kortare.",
-        serviceCount > 0 && serviceDirtDays >= 2
-          ? "Servicehuset behöver verkligen städas – duscharna var inte fräscha!"
-          : "Fantastiskt servicehus och underbar morgonfika i kiosken!",
-        pubCount > 0
-          ? "Härlig kvällsstämning på 18+-puben med kall dryck och trevliga grannar!"
-          : "Lugnt och skönt i tallarna. Fem stjärnor av fem möjliga!"
-      ];
-      return {
-        id: Date.now().toString() + Math.random(),
-        guestName: g.name,
-        rating: stars,
-        text: possibleTexts[Math.floor(Math.random() * possibleTexts.length)],
-        day
-      };
-    });
-
-    setReviewsList(prev => [...newCheckoutReviews, ...prev].slice(0, 50));
+    const preStagnationRating = Math.max(1.0, Math.min(5.0, parseFloat((rating + baseRatingMod).toFixed(1))));
 
     const updatedCampaigns = campaigns
       .map(c => ({ ...c, daysRemaining: c.daysRemaining - 1 }))
@@ -4179,11 +4115,14 @@ export default function App() {
     const availableRvPlots = plots.filter(
       p => (p.type === 'rv' || p.type === 'vip') && (!p.condition || p.condition === 'ok')
     );
-    const stagnationArrivalFactor = nextStagnationDays >= 4 ? 0.6 : 1.0;
+    const stagnationArrivalFactor =
+      hasBuiltPlotsForRules && hasRoomToDevelop && !developedToday && hadGuestsOvernight && daysWithoutDevelopment >= 3
+        ? 0.6
+        : 1.0;
 
     availableTentPlots.forEach((plot, idx) => {
       const occupied = remainingGuests.some(g => g.plotId === plot.id) || newGuestsList.some(g => g.plotId === plot.id);
-      if (!occupied && (Math.random() < (currentRating / 5) * stagnationArrivalFactor || newGuestsList.length < totalBonusGuests)) {
+      if (!occupied && (Math.random() < (preStagnationRating / 5) * stagnationArrivalFactor || newGuestsList.length < totalBonusGuests)) {
         const bundle = generateRichGuest('tent');
         newGuestsList.push({
           id: `tent_${day}_${idx}_${Math.random()}`,
@@ -4198,7 +4137,7 @@ export default function App() {
 
     availableRvPlots.forEach((plot, idx) => {
       const occupied = remainingGuests.some(g => g.plotId === plot.id) || newGuestsList.some(g => g.plotId === plot.id);
-      if (!occupied && (Math.random() < (currentRating / 4.5) * stagnationArrivalFactor || newGuestsList.length < totalBonusGuests)) {
+      if (!occupied && (Math.random() < (preStagnationRating / 4.5) * stagnationArrivalFactor || newGuestsList.length < totalBonusGuests)) {
         const bundle = generateRichGuest(plot.type === 'vip' ? 'vip' : 'rv');
         newGuestsList.push({
           id: `rv_${day}_${idx}_${Math.random()}`,
@@ -4281,6 +4220,99 @@ export default function App() {
     const maintenanceCost = currentCampsite.id >= 3 ? Math.round(300 * costFactor) : 0;
     const netIncome = totalIncome - maintenanceCost;
 
+    // Campers can only complain about lack of development when guests are actually staying AND positive money is coming in
+    const hasGuestsToday = allCurrentGuests.length > 0;
+    const hasGuestsAndIncomeForDevelopment = hadGuestsOvernight && hasGuestsToday && netIncome > 0;
+    const nextStagnationDays =
+      hasBuiltPlotsForRules && hasRoomToDevelop
+        ? developedToday
+          ? 0
+          : hasGuestsAndIncomeForDevelopment
+          ? daysWithoutDevelopment + 1
+          : daysWithoutDevelopment
+        : 0;
+    setDevelopedToday(false);
+    setDaysWithoutDevelopment(nextStagnationDays);
+
+    const isStagnationWarningToday = hasGuestsAndIncomeForDevelopment && nextStagnationDays === 3;
+    const isStagnationTriggeredToday = hasGuestsAndIncomeForDevelopment && nextStagnationDays >= 4;
+
+    let stagnationRatingPenalty = 0;
+    let earlyLeaverId: string | null = null;
+    if (isStagnationTriggeredToday) {
+      stagnationRatingPenalty = nextStagnationDays === 4 ? 0.3 : nextStagnationDays === 5 ? 0.4 : 0.5;
+      // Campers start moving out early when the campsite hasn't developed for 4+ days
+      if (remainingGuests.length > 0) {
+        const earlyLeaver = remainingGuests.pop();
+        if (earlyLeaver) {
+          earlyLeaverId = earlyLeaver.id;
+          newlyDeparted.push(earlyLeaver);
+        }
+      }
+    }
+
+    let ratingMod = baseRatingMod;
+    if (
+      nextDaysWithoutMowing < 2 &&
+      avgGrass <= 60 &&
+      avgGrass < 20 &&
+      nextStagnationDays === 0 &&
+      (serviceCount === 0 || serviceDirtDays === 0)
+    ) {
+      ratingMod += 0.1;
+    }
+    if (stagnationRatingPenalty > 0) {
+      ratingMod = Math.min(-0.2, ratingMod - stagnationRatingPenalty);
+    }
+
+    const currentRating = Math.max(1.0, Math.min(5.0, parseFloat((rating + ratingMod).toFixed(1))));
+    setRating(currentRating);
+
+    const newCheckoutReviews: GuestReviewItem[] = newlyDeparted.map(g => {
+      const stars = Math.min(
+        5,
+        Math.max(1, Math.round(currentRating + (Math.random() * 0.6 - 0.3)))
+      );
+      if (isStagnationTriggeredToday) {
+        return {
+          id: Date.now().toString() + Math.random(),
+          guestName: g.name,
+          rating: Math.min(stars, 2),
+          text: 'Campingen utvecklas inte alls – det räcker inte att bara klippa gräset. Vi funderar på att flytta till en annan camping!',
+          day
+        };
+      }
+      if (nextDaysWithoutMowing >= 2) {
+        return {
+          id: Date.now().toString() + Math.random(),
+          guestName: g.name,
+          rating: Math.min(stars, 2),
+          text: 'Gräset har inte klippts på flera dagar och når snart upp till knäna! Betyget får dras ner.',
+          day
+        };
+      }
+      const possibleTexts = [
+        "Mysig stämning vid sjön! Hit kommer vi garanterat igen.",
+        "Fint läge och trevlig personal. Rekommenderas starkt!",
+        "Helt okej ställe, men gräset kunde ha varit lite kortare.",
+        serviceCount > 0 && serviceDirtDays >= 2
+          ? "Servicehuset behöver verkligen städas – duscharna var inte fräscha!"
+          : "Fantastiskt servicehus och underbar morgonfika i kiosken!",
+        pubCount > 0
+          ? "Härlig kvällsstämning på 18+-puben med kall dryck och trevliga grannar!"
+          : "Lugnt och skönt i tallarna. Fem stjärnor av fem möjliga!"
+      ];
+      return {
+        id: Date.now().toString() + Math.random(),
+        guestName: g.name,
+        rating: stars,
+        text: possibleTexts[Math.floor(Math.random() * possibleTexts.length)],
+        day
+      };
+    });
+
+    setReviewsList(prev => [...newCheckoutReviews, ...prev].slice(0, 50));
+
     moneyRef.current = Math.max(0, moneyRef.current + netIncome);
     setMoney(m => Math.max(0, m + netIncome));
     setStats(s => ({
@@ -4300,11 +4332,12 @@ export default function App() {
         grassLevel: Math.min(100, p.grassLevel + Math.floor(Math.random() * 20) + grassGrowthRate)
       };
     });
-    let finalGuests: ActiveGuest[] = [...allCurrentGuests];
+    let finalGuests: ActiveGuest[] = earlyLeaverId
+      ? allCurrentGuests.filter(g => g.id !== earlyLeaverId)
+      : [...allCurrentGuests];
     let finalRating = currentRating;
 
     // Increment service house dirtiness only when guests actually visit/stay on the campsite
-    const hasGuestsToday = allCurrentGuests.length > 0;
     const hadAnyGuestsForService = hadGuestsOvernight || hasGuestsToday;
     const hasAnyServicePlot = plots.some(p => p.type === 'service');
     const nextDirtDays =
@@ -4322,7 +4355,7 @@ export default function App() {
 
     const sampleReviews = newCheckoutReviews.length > 0
       ? newCheckoutReviews.map(r => r.text)
-      : nextStagnationDays >= 4
+      : isStagnationTriggeredToday
       ? [`Campare klagar på att campingen inte utvecklats på ${nextStagnationDays} dagar och funderar på att flytta!`]
       : nextDaysWithoutMowing >= 2
       ? [`Gräset har inte klippts på ${nextDaysWithoutMowing} dagar – betyget sjunker!`]
@@ -4371,7 +4404,7 @@ export default function App() {
         'warning'
       );
     }
-    if (nextStagnationDays === 3) {
+    if (isStagnationWarningToday) {
       addLog(
         '💬 Gästerna undrar när campingen ska utvecklas – bygg, röj, uppgradera eller marknadsför annars sjunker betyget imorgon!',
         'warning'
@@ -4419,11 +4452,11 @@ export default function App() {
       );
     }
 
-    // Newspaper Popup #2: After 4 days without developing the campsite -> campers complain to the newspaper!
+    // Newspaper Popup #2: After 4 days without developing the campsite -> campers complain to the newspaper (only with guests & income!)
     const shouldRepeatStagnationPress = nextStagnationDays >= 7 && (nextStagnationDays - 4) % 3 === 0;
     if (
       !newspaperOpenedThisMorning &&
-      nextStagnationDays >= 4 &&
+      isStagnationTriggeredToday &&
       (!stagnationArticlePublished || shouldRepeatStagnationPress)
     ) {
       setStagnationArticlePublished(true);
