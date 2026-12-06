@@ -43,6 +43,7 @@ import {
   createLuxuryCampsiteArticle,
   pickCompetitorPlusArticle
 } from './data/newspaperArticles';
+import { rollDirectWorldEvent } from './data/worldEvents';
 import mapGotlandImg from './assets/images/map_gotland_kalkstensvik_1796421941061.jpg';
 import mapHogaKustenImg from './assets/images/map_hoga_kusten_1796421941078.jpg';
 import mapSiljanImg from './assets/images/map_siljan_dalarna_1796421943726.jpg';
@@ -85,6 +86,10 @@ interface Plot {
   type: PlotType;
   grassLevel: number; // 0 to 100
   builtDay?: number;
+  condition?: 'ok' | 'damaged' | 'destroyed';
+  damageNote?: string;
+  repairCost?: number;
+  clearDebrisCost?: number;
 }
 
 type GuestType = 'tent' | 'rv' | 'family';
@@ -1102,69 +1107,127 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-export default function App() {
-  // Automatic language detection in strict priority order:
-  // 1) ?lang= URL parameter, 2) localStorage, 3) navigator.languages / navigator.language (7 supported), 4) 'en' fallback
-  const SUPPORTED_LANGUAGES: readonly Language[] = ['sv', 'en', 'de', 'nl', 'fr', 'it', 'es'];
-  const matchSupportedLanguage = (raw?: string | null): Language | null => {
-    if (!raw) return null;
-    const primary = raw.trim().toLowerCase().split(/[-_]/)[0];
-    return (SUPPORTED_LANGUAGES as readonly string[]).includes(primary) ? (primary as Language) : null;
-  };
-  const withLangParam = (rawUrl: string, lang: Language): string => {
+const SUPPORTED_LANGUAGES: readonly Language[] = ['sv', 'en', 'de', 'nl', 'fr', 'it', 'es'];
+const LANGUAGE_STORAGE_KEY = 'campingchefen_language';
+
+function matchSupportedLanguage(raw?: string | null): Language | null {
+  if (!raw) return null;
+  const twoLetter = raw.trim().toLowerCase().slice(0, 2);
+  return (SUPPORTED_LANGUAGES as readonly string[]).includes(twoLetter) ? (twoLetter as Language) : null;
+}
+
+function extractUrlLanguageParam(): Language | null {
+  if (typeof window === 'undefined') return null;
+
+  const checkParams = (query: string): Language | null => {
+    if (!query) return null;
     try {
-      const parsed = new URL(rawUrl);
-      parsed.searchParams.set('lang', lang);
-      return parsed.toString();
+      const params = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query);
+      return (
+        matchSupportedLanguage(params.get('lang')) ||
+        matchSupportedLanguage(params.get('language'))
+      );
     } catch {
-      const sep = rawUrl.includes('?') ? '&' : '?';
-      return `${rawUrl}${sep}lang=${encodeURIComponent(lang)}`;
+      return null;
     }
   };
 
-  const [language, setLanguage] = useState<Language>(() => {
-    // 1) URL parameter ?lang= (e.g. ?lang=de)
-    if (typeof window !== 'undefined') {
-      try {
-        const params = new URLSearchParams(window.location.search);
-        const urlLang = matchSupportedLanguage(params.get('lang'));
-        if (urlLang) {
-          try {
-            localStorage.setItem('campingchefen_language', urlLang);
-          } catch {}
-          return urlLang;
-        }
-      } catch {}
-    }
+  // 1) Check window.location.search
+  const fromSearch = checkParams(window.location.search);
+  if (fromSearch) return fromSearch;
 
-    // 2) Saved language in localStorage
+  // 2) Check window.location.hash (both #/path?lang=... and #lang=...)
+  const rawHash = window.location.hash || '';
+  if (rawHash) {
+    const qIdx = rawHash.indexOf('?');
+    if (qIdx !== -1) {
+      const fromHashQuery = checkParams(rawHash.slice(qIdx));
+      if (fromHashQuery) return fromHashQuery;
+    }
+    const fromHashDirect = checkParams(rawHash.startsWith('#') ? rawHash.slice(1) : rawHash);
+    if (fromHashDirect) return fromHashDirect;
+  }
+
+  // 3) Check full window.location.href
+  const rawHref = window.location.href || '';
+  if (rawHref) {
     try {
-      const saved = matchSupportedLanguage(localStorage.getItem('campingchefen_language'));
-      if (saved) return saved;
+      const parsed = new URL(rawHref);
+      const fromHrefSearch =
+        matchSupportedLanguage(parsed.searchParams.get('lang')) ||
+        matchSupportedLanguage(parsed.searchParams.get('language'));
+      if (fromHrefSearch) return fromHrefSearch;
     } catch {}
-
-    // 3) User browser language (navigator.languages / navigator.language) matched against 7 supported languages
-    if (typeof navigator !== 'undefined') {
-      const candidates: string[] = [];
-      if (Array.isArray(navigator.languages)) {
-        candidates.push(...navigator.languages);
-      }
-      if (navigator.language) {
-        candidates.push(navigator.language);
-      }
-      for (const candidate of candidates) {
-        const matched = matchSupportedLanguage(candidate);
-        if (matched) return matched;
-      }
+    const regexMatch = rawHref.match(/[?&#](?:lang|language)=([^&#]+)/i);
+    if (regexMatch?.[1]) {
+      const decoded = (() => {
+        try {
+          return decodeURIComponent(regexMatch[1]);
+        } catch {
+          return regexMatch[1];
+        }
+      })();
+      const fromRegex = matchSupportedLanguage(decoded);
+      if (fromRegex) return fromRegex;
     }
+  }
 
-    // 4) English fallback for all other languages
-    return 'en';
-  });
+  return null;
+}
+
+export function resolveInitialLanguage(): Language {
+  // a) URL parameter ?lang= / ?language= (search, hash, href) ALWAYS wins and saves immediately
+  const urlLang = extractUrlLanguageParam();
+  if (urlLang) {
+    try {
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, urlLang);
+    } catch {}
+    return urlLang;
+  }
+
+  // b) Saved language in localStorage
+  try {
+    const saved = matchSupportedLanguage(localStorage.getItem(LANGUAGE_STORAGE_KEY));
+    if (saved) return saved;
+  } catch {}
+
+  // c) User browser language (navigator.languages / navigator.language) matched against 7 supported languages
+  if (typeof navigator !== 'undefined') {
+    const candidates: string[] = [];
+    if (Array.isArray(navigator.languages)) {
+      candidates.push(...navigator.languages);
+    }
+    if (navigator.language) {
+      candidates.push(navigator.language);
+    }
+    for (const candidate of candidates) {
+      const matched = matchSupportedLanguage(candidate);
+      if (matched) return matched;
+    }
+  }
+
+  // d) English fallback for all other languages
+  return 'en';
+}
+
+function withLangParam(rawUrl: string, lang: Language): string {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.set('lang', lang);
+    return parsed.toString();
+  } catch {
+    const sep = rawUrl.includes('?') ? '&' : '?';
+    return `${rawUrl}${sep}lang=${encodeURIComponent(lang)}`;
+  }
+}
+
+export default function App() {
+  // Synchronous language initialization directly in useState so ?lang= wins immediately on first render
+  const [language, setLanguage] = useState<Language>(() => resolveInitialLanguage());
   const handleSelectLanguage = (code: Language) => {
     setLanguage(code);
     try {
-      localStorage.setItem('campingchefen_language', code);
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, code);
     } catch {}
   };
   const [isLangMenuOpen, setIsLangMenuOpen] = useState<boolean>(false);
@@ -1378,6 +1441,8 @@ export default function App() {
   const [consecutiveEmptyDays, setConsecutiveEmptyDays] = useState<number>(1);
   const [lastCompetitorArticleDay, setLastCompetitorArticleDay] = useState<number>(0);
   const [seenCompetitorArticleIds, setSeenCompetitorArticleIds] = useState<string[]>([]);
+  const [lastWorldEventDay, setLastWorldEventDay] = useState<number>(0);
+  const [seenWorldEventIds, setSeenWorldEventIds] = useState<string[]>([]);
   const [praisedPlusTypesOnSite, setPraisedPlusTypesOnSite] = useState<string[]>([]);
   const [activeNewspaper, setActiveNewspaper] = useState<NewspaperArticle | null>(null);
   const [showServiceRequiredSign, setShowServiceRequiredSign] = useState<boolean>(false);
@@ -1517,6 +1582,12 @@ export default function App() {
         }
         if (Array.isArray(data.seenCompetitorArticleIds)) {
           setSeenCompetitorArticleIds(data.seenCompetitorArticleIds.filter((x: unknown): x is string => typeof x === 'string'));
+        }
+        if (typeof data.lastWorldEventDay === 'number') {
+          setLastWorldEventDay(Math.max(0, data.lastWorldEventDay));
+        }
+        if (Array.isArray(data.seenWorldEventIds)) {
+          setSeenWorldEventIds(data.seenWorldEventIds.filter((x: unknown): x is string => typeof x === 'string'));
         }
         if (Array.isArray(data.recentProblemScenes)) {
           recentProblemScenesRef.current = data.recentProblemScenes.filter((x: unknown): x is ProblemSceneKey => typeof x === 'string');
@@ -1676,6 +1747,8 @@ export default function App() {
       consecutiveEmptyDays,
       lastCompetitorArticleDay,
       seenCompetitorArticleIds,
+      lastWorldEventDay,
+      seenWorldEventIds,
       recentProblemScenes: recentProblemScenesRef.current,
       goalPopupDismissedSiteId
     };
@@ -1714,6 +1787,8 @@ export default function App() {
     consecutiveEmptyDays,
     lastCompetitorArticleDay,
     seenCompetitorArticleIds,
+    lastWorldEventDay,
+    seenWorldEventIds,
     goalPopupDismissedSiteId
   ]);
 
@@ -2084,6 +2159,7 @@ export default function App() {
     setLawnCompanyRequired(false);
     setUnpaidLawnInvoice(0);
     setPraisedPlusTypesOnSite([]);
+    setLastWorldEventDay(0);
     setConsecutiveEmptyDays(1);
     setActiveNewspaper(null);
     setShowServiceRequiredSign(false);
@@ -2175,6 +2251,8 @@ export default function App() {
     setConsecutiveEmptyDays(1);
     setLastCompetitorArticleDay(0);
     setSeenCompetitorArticleIds([]);
+    setLastWorldEventDay(0);
+    setSeenWorldEventIds([]);
     setActiveNewspaper(null);
     setShowServiceRequiredSign(false);
     setLastProblemDay(-99);
@@ -2326,6 +2404,7 @@ export default function App() {
       setLawnCompanyRequired(false);
       setUnpaidLawnInvoice(0);
       setPraisedPlusTypesOnSite([]);
+      setLastWorldEventDay(0);
       setConsecutiveEmptyDays(1);
       setActiveNewspaper(null);
       setShowServiceRequiredSign(false);
@@ -2429,6 +2508,7 @@ export default function App() {
     setLawnCompanyRequired(false);
     setUnpaidLawnInvoice(0);
     setPraisedPlusTypesOnSite([]);
+    setLastWorldEventDay(0);
     setConsecutiveEmptyDays(1);
     setActiveNewspaper(null);
     setShowServiceRequiredSign(false);
@@ -2630,7 +2710,21 @@ export default function App() {
     setInsufficientFundsWarning(null);
     setMoney(m => Math.max(0, m - cost));
     triggerPlotAnimation(id);
-    setPlots(plots.map(p => p.id === id ? { ...p, type, builtDay: day } : p));
+    setPlots(
+      plots.map(p =>
+        p.id === id
+          ? {
+              ...p,
+              type,
+              builtDay: day,
+              condition: 'ok',
+              damageNote: undefined,
+              repairCost: undefined,
+              clearDebrisCost: undefined
+            }
+          : p
+      )
+    );
     markDevelopmentActivity();
     soundFX.playBuild();
     setSelectedPlotId(null);
@@ -2683,7 +2777,19 @@ export default function App() {
   const handleDemolish = (id: number) => {
     if (!confirm('Vill du verkligen riva denna byggnad och återställa till röjd yta?')) return;
     const isNonGrass = (activeTerrain[id] ?? 'grass') !== 'grass';
-    const nextPlots = plots.map(p => p.id === id ? { ...p, type: 'cleared' as PlotType, grassLevel: isNonGrass ? 0 : 10 } : p);
+    const nextPlots = plots.map(p =>
+      p.id === id
+        ? {
+            ...p,
+            type: 'cleared' as PlotType,
+            grassLevel: isNonGrass ? 0 : 10,
+            condition: 'ok' as const,
+            damageNote: undefined,
+            repairCost: undefined,
+            clearDebrisCost: undefined
+          }
+        : p
+    );
     setPlots(nextPlots);
     if (!nextPlots.some(p => p.type === 'service')) {
       setServiceDirtDays(0);
@@ -2694,6 +2800,85 @@ export default function App() {
     soundFX.playBuild();
     setSelectedPlotId(null);
     addLog(`Rivit byggnad på ruta #${id + 1}.`, 'warning');
+  };
+
+  // Repair a damaged building/facility at a reasonable cost
+  const handleRepairPlot = (id: number) => {
+    if (isBlockedByLawnObligation()) return;
+    const plot = plots.find(p => p.id === id);
+    if (!plot || plot.condition !== 'damaged') return;
+
+    const cost = plot.repairCost ?? Math.round(350 * costFactor);
+    if (money < cost) {
+      notifyInsufficientFunds(cost);
+      return;
+    }
+
+    setInsufficientFundsWarning(null);
+    moneyRef.current = Math.max(0, moneyRef.current - cost);
+    setMoney(m => Math.max(0, m - cost));
+    triggerPlotAnimation(id);
+    setPlots(prev =>
+      prev.map(p =>
+        p.id === id
+          ? {
+              ...p,
+              condition: 'ok',
+              damageNote: undefined,
+              repairCost: undefined,
+              clearDebrisCost: undefined
+            }
+          : p
+      )
+    );
+    markDevelopmentActivity();
+    soundFX.playBuild();
+    setSelectedPlotId(null);
+    const label = BUILDING_TRANSLATIONS[plot.type]?.[language]?.name || BUILDING_TRANSLATIONS[plot.type].sv.name;
+    addLog(`🔧 Lagade ${label.toLowerCase()} på plats #${id + 1} (${cost.toLocaleString('sv-SE')} kr) – nu i full drift igen!`, 'success');
+  };
+
+  // Clear a destroyed building/plot so the player can immediately build anything they want there
+  const handleClearDestroyedPlot = (id: number) => {
+    if (isBlockedByLawnObligation()) return;
+    const plot = plots.find(p => p.id === id);
+    if (!plot || plot.condition !== 'destroyed') return;
+
+    const cost = plot.clearDebrisCost ?? Math.round(300 * costFactor);
+    if (money < cost) {
+      notifyInsufficientFunds(cost);
+      return;
+    }
+
+    setInsufficientFundsWarning(null);
+    moneyRef.current = Math.max(0, moneyRef.current - cost);
+    setMoney(m => Math.max(0, m - cost));
+    triggerPlotAnimation(id);
+    const isNonGrass = (activeTerrain[id] ?? 'grass') !== 'grass';
+    const nextPlots = plots.map(p =>
+      p.id === id
+        ? {
+            ...p,
+            type: 'cleared' as PlotType,
+            grassLevel: isNonGrass ? 0 : 10,
+            condition: 'ok' as const,
+            damageNote: undefined,
+            repairCost: undefined,
+            clearDebrisCost: undefined
+          }
+        : p
+    );
+    setPlots(nextPlots);
+    if (!nextPlots.some(p => p.type === 'service')) {
+      setServiceDirtDays(0);
+      setServiceLostRating(0);
+      setServiceScandalPublished(false);
+    }
+    setGuests(prev => prev.filter(g => g.plotId !== id));
+    markDevelopmentActivity();
+    soundFX.playBuild();
+    const label = BUILDING_TRANSLATIONS[plot.type]?.[language]?.name || BUILDING_TRANSLATIONS[plot.type].sv.name;
+    addLog(`🧹 Rensade förstörd ${label.toLowerCase()} på plats #${id + 1} (${cost.toLocaleString('sv-SE')} kr). Du kan nu bygga valfritt på tomten!`, 'success');
   };
 
   // Upgrade existing plot/building
@@ -2710,7 +2895,7 @@ export default function App() {
   const handleUpgradePlot = (id: number) => {
     if (isBlockedByLawnObligation()) return;
     const plot = plots.find(p => p.id === id);
-    if (!plot) return;
+    if (!plot || plot.condition === 'damaged' || plot.condition === 'destroyed') return;
     const terrain = activeTerrain[id] ?? 'grass';
     const upgrade = getUpgradeOption(plot.type, terrain);
     if (!upgrade) return;
@@ -3803,20 +3988,23 @@ export default function App() {
     let grassPlotCount = 0;
 
     plots.forEach(p => {
-      if (p.type === 'tent') tentPlots++;
-      if (p.type === 'rv') rvPlots++;
-      if (p.type === 'service') serviceCount++;
-      if (p.type === 'kiosk') kioskCount++;
-      if (p.type === 'sauna') saunaCount++;
-      if (p.type === 'golf') golfCount++;
-      if (p.type === 'restaurant') restaurantCount++;
-      if (p.type === 'pub') pubCount++;
-      if (p.type === 'shellfish') shellfishCount++;
-      if (p.type === 'spa') spaCount++;
-      if (p.type === 'vip') vipPlots++;
-      if (p.type === 'pier') pierCount++;
-      if (p.type === 'canoe') canoeCount++;
-      if (p.type === 'beachvolley') beachvolleyCount++;
+      const isOperational = !p.condition || p.condition === 'ok';
+      if (isOperational) {
+        if (p.type === 'tent') tentPlots++;
+        if (p.type === 'rv') rvPlots++;
+        if (p.type === 'service') serviceCount++;
+        if (p.type === 'kiosk') kioskCount++;
+        if (p.type === 'sauna') saunaCount++;
+        if (p.type === 'golf') golfCount++;
+        if (p.type === 'restaurant') restaurantCount++;
+        if (p.type === 'pub') pubCount++;
+        if (p.type === 'shellfish') shellfishCount++;
+        if (p.type === 'spa') spaCount++;
+        if (p.type === 'vip') vipPlots++;
+        if (p.type === 'pier') pierCount++;
+        if (p.type === 'canoe') canoeCount++;
+        if (p.type === 'beachvolley') beachvolleyCount++;
+      }
 
       const isGrass = (activeTerrain[p.id] ?? 'grass') === 'grass';
       if (isGrass) {
@@ -3962,10 +4150,12 @@ export default function App() {
     const totalBonusGuests = updatedCampaigns.reduce((sum, c) => sum + c.bonusGuests, 0);
 
     const newGuestsList: ActiveGuest[] = [];
-    const availableTentPlots = plots.filter(p => p.type === 'tent');
+    const availableTentPlots = plots.filter(p => p.type === 'tent' && (!p.condition || p.condition === 'ok'));
     // Höga Kusten (Level 3) & Plus guests pay more for views
     const viewMultiplier = currentCampsite.id === 3 ? 1.25 : 1.0;
-    const availableRvPlots = plots.filter(p => p.type === 'rv' || p.type === 'vip');
+    const availableRvPlots = plots.filter(
+      p => (p.type === 'rv' || p.type === 'vip') && (!p.condition || p.condition === 'ok')
+    );
     const stagnationArrivalFactor = nextStagnationDays >= 4 ? 0.6 : 1.0;
 
     availableTentPlots.forEach((plot, idx) => {
@@ -4029,7 +4219,6 @@ export default function App() {
     }
 
     const allCurrentGuests = [...remainingGuests, ...newGuestsList];
-    setGuests(allCurrentGuests);
 
     const priceMultiplier = (milestones.m3 ? 1.2 : 1.0) * viewMultiplier;
 
@@ -4043,7 +4232,7 @@ export default function App() {
     });
 
     plots.forEach(p => {
-      if (p.type === 'vip') vipIncome += Math.round(600 * priceMultiplier);
+      if (p.type === 'vip' && (!p.condition || p.condition === 'ok')) vipIncome += Math.round(600 * priceMultiplier);
     });
 
     // Pub (18+) earns strictly from adult guests (18+), capped slightly below Restaurant (1200 kr)
@@ -4080,14 +4269,16 @@ export default function App() {
     soundFX.playCash();
 
     const grassGrowthRate = currentCampsite.id >= 2 ? 25 : 20;
-    setPlots(plots.map(p => {
+    let finalPlots: Plot[] = plots.map(p => {
       const isGrass = (activeTerrain[p.id] ?? 'grass') === 'grass';
       if (!isGrass) return { ...p, grassLevel: 0 };
       return {
         ...p,
         grassLevel: Math.min(100, p.grassLevel + Math.floor(Math.random() * 20) + grassGrowthRate)
       };
-    }));
+    });
+    let finalGuests: ActiveGuest[] = [...allCurrentGuests];
+    let finalRating = currentRating;
 
     // Increment service house dirtiness every day a service house exists
     const nextDirtDays = serviceCount > 0 ? serviceDirtDays + 1 : 0;
@@ -4208,7 +4399,113 @@ export default function App() {
       );
     }
 
-    // Newspaper Popup #3: After Day 15 -> occasional competitor campsite articles showcasing Plus features
+    // Newspaper Popup #3: Direct-impact world events (flood/dam burst, lightning strike, storm, heatwave, wild boars, etc.)
+    const hasBuiltPlots = finalPlots.some(p => p.type !== 'overgrown' && p.type !== 'cleared');
+    const daysSinceLastWorldEvent = nextDay - lastWorldEventDay;
+    const worldEventChance = lastWorldEventDay === 0 ? 0.45 : 0.36;
+    if (
+      !newspaperOpenedThisMorning &&
+      !shouldRequireLawnCompany &&
+      hasBuiltPlots &&
+      nextDay >= 4 &&
+      daysSinceLastWorldEvent >= 4 &&
+      Math.random() < worldEventChance
+    ) {
+      const worldOutcome = rollDirectWorldEvent({
+        day: nextDay,
+        campsiteId: currentCampsite.id,
+        campsiteName: currentCampsite.name,
+        plots: finalPlots,
+        terrain: activeTerrain,
+        guests: finalGuests,
+        rating: finalRating,
+        serviceDirtDays: nextDirtDays,
+        seenEventIds: seenWorldEventIds,
+        costFactor,
+      });
+
+      if (worldOutcome) {
+        if (worldOutcome.plotMutations.length > 0) {
+          const mutationById = new Map(worldOutcome.plotMutations.map(m => [m.plotId, m]));
+          finalPlots = finalPlots.map(p => {
+            const mut = mutationById.get(p.id);
+            if (!mut) return p;
+            return {
+              ...p,
+              condition: mut.condition,
+              damageNote: mut.damageNote,
+              repairCost: mut.repairCost,
+              clearDebrisCost: mut.clearDebrisCost,
+            };
+          });
+          const evictedPlotIds = new Set(
+            worldOutcome.plotMutations.filter(m => m.evictGuest).map(m => m.plotId)
+          );
+          if (evictedPlotIds.size > 0) {
+            finalGuests = finalGuests.filter(g => !evictedPlotIds.has(g.plotId));
+          }
+        }
+
+        if (worldOutcome.grassBoost && worldOutcome.grassBoost > 0) {
+          const boost = worldOutcome.grassBoost;
+          finalPlots = finalPlots.map(p => {
+            const isGrass = (activeTerrain[p.id] ?? 'grass') === 'grass';
+            if (!isGrass) return p;
+            return { ...p, grassLevel: Math.min(100, p.grassLevel + boost) };
+          });
+        }
+
+        if (worldOutcome.evictOneGuest && finalGuests.length > 0) {
+          finalGuests = finalGuests.slice(0, -1);
+        }
+
+        if (worldOutcome.moneyDelta !== 0) {
+          moneyRef.current = Math.max(0, moneyRef.current + worldOutcome.moneyDelta);
+          setMoney(m => Math.max(0, m + worldOutcome.moneyDelta));
+        }
+
+        if (worldOutcome.ratingDelta !== 0) {
+          finalRating = Math.max(
+            1.0,
+            Math.min(5.0, parseFloat((finalRating + worldOutcome.ratingDelta).toFixed(1)))
+          );
+          setRating(finalRating);
+        }
+
+        if (worldOutcome.bonusCampaign) {
+          const grant = worldOutcome.bonusCampaign;
+          setCampaigns(prev => [
+            ...prev.filter(c => c.title !== grant.title),
+            {
+              id: `world_event_camp_${worldOutcome.eventId}_${Date.now()}`,
+              title: grant.title,
+              cost: 0,
+              durationDays: grant.durationDays,
+              daysRemaining: grant.durationDays,
+              description: grant.description,
+              bonusGuests: grant.bonusGuests,
+            },
+          ]);
+        }
+
+        setLastWorldEventDay(nextDay);
+        setSeenWorldEventIds(prev => [...prev.slice(-9), worldOutcome.eventId]);
+        setActiveNewspaper(worldOutcome.article);
+        newspaperOpenedThisMorning = true;
+        if (worldOutcome.article.impactTone === 'positive') {
+          soundFX.playCash();
+        } else {
+          soundFX.playAlert();
+        }
+        addLog(worldOutcome.logText, worldOutcome.logTone);
+      }
+    }
+
+    // Commit final plots & guests (including any world event mutations/evictions)
+    setPlots(finalPlots);
+    setGuests(finalGuests);
+
+    // Newspaper Popup #4: After Day 15 -> occasional competitor campsite articles showcasing Plus features
     if (!newspaperOpenedThisMorning && nextDay >= 15) {
       const daysSinceLastRival = nextDay - lastCompetitorArticleDay;
       const rivalChance = lastCompetitorArticleDay === 0 ? 0.55 : 0.35;
@@ -4233,7 +4530,6 @@ export default function App() {
     }
 
     // Single ~22% daily roll for regular problems (skipped if evening pub brawl already rolled/fired)
-    const hasBuiltPlots = plots.some(p => p.type !== 'overgrown' && p.type !== 'cleared');
     const daysSinceLastProblem = nextDay - lastProblemDay;
     const isEligibleDayForProblem = day > 1 && nextDay > 2 && daysSinceLastProblem >= 3;
     if (
@@ -4392,7 +4688,7 @@ export default function App() {
             <span className="font-extrabold text-sm sm:text-base tracking-tight text-[#1b4332] truncate">
               Campingchefen
             </span>
-            <span className="hidden sm:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-100 text-amber-900 border-amber-300 shrink-0">
+            <span className="inline-flex text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border bg-amber-100 text-amber-900 border-amber-300 shrink-0 whitespace-nowrap">
               {t.priceBadgeAddons}
             </span>
             {isPlusUnlocked && (
@@ -5907,9 +6203,37 @@ export default function App() {
                         )}
 
                         {!isTerrainEditMode && builtEmoji && (
-                          <div className={`relative z-10 px-1 py-0.5 rounded-md border shadow-sm flex items-center justify-center text-xs sm:text-sm leading-none ${builtBadgeBg}`}>
-                            <span>{builtEmoji}</span>
+                          <div
+                            className={`relative z-10 px-1 py-0.5 rounded-md border shadow-sm flex items-center justify-center text-xs sm:text-sm leading-none ${
+                              plot.condition === 'destroyed'
+                                ? 'bg-red-900/90 border-red-300 text-white opacity-90'
+                                : plot.condition === 'damaged'
+                                ? 'bg-amber-100/95 border-amber-500 ring-1 ring-amber-400'
+                                : builtBadgeBg
+                            }`}
+                          >
+                            <span className={plot.condition === 'destroyed' ? 'grayscale opacity-75' : ''}>
+                              {builtEmoji}
+                            </span>
                           </div>
+                        )}
+
+                        {!isTerrainEditMode && plot.condition === 'damaged' && (
+                          <span
+                            className="absolute -top-0.5 -left-0.5 z-20 bg-amber-600 text-white text-[8px] px-1 rounded-full font-bold shadow leading-tight animate-pulse"
+                            title="Skadad – klicka för att laga"
+                          >
+                            🔧
+                          </span>
+                        )}
+
+                        {!isTerrainEditMode && plot.condition === 'destroyed' && (
+                          <span
+                            className="absolute -top-0.5 -left-0.5 z-20 bg-red-600 text-white text-[8px] px-1 rounded-full font-bold shadow leading-tight animate-pulse"
+                            title="Förstörd – klicka för att rensa"
+                          >
+                            💥
+                          </span>
                         )}
 
                         {!isTerrainEditMode && !isBlockedTerrain && terrain === 'grass' && plot.type !== 'overgrown' && plot.type !== 'service' && plot.grassLevel > 25 && (
@@ -6347,13 +6671,17 @@ export default function App() {
                       );
                     })()}
 
-                    {/* Step 3: Already Built -> Animated GIF-like Scene, Status, Upgrade & Demolish */}
+                    {/* Step 3: Already Built -> Animated GIF-like Scene, Status, Repair/Clear, Upgrade & Demolish */}
                     {isBuilt && (() => {
                       const upgradeLimit = upgradeInfo ? getBuildingLimit(upgradeInfo.targetType) : null;
                       const upgradeCount = upgradeInfo ? getBuiltCount(upgradeInfo.targetType) : 0;
                       const isUpgradeMaxed = upgradeLimit !== null && upgradeCount >= upgradeLimit;
                       const serviceMeta = getServiceDirtMeta(serviceDirtDays);
                       const serviceCleanCost = getServiceCleanCost(serviceDirtDays);
+                      const isDamaged = selectedPlot.condition === 'damaged';
+                      const isDestroyed = selectedPlot.condition === 'destroyed';
+                      const repairCost = selectedPlot.repairCost ?? Math.round(350 * costFactor);
+                      const clearDebrisCost = selectedPlot.clearDebrisCost ?? Math.round(300 * costFactor);
 
                       return (
                         <div className="flex flex-col gap-2">
@@ -6364,13 +6692,71 @@ export default function App() {
                             serviceDirtDays={selectedPlot.type === 'service' ? serviceDirtDays : 0}
                           />
 
+                          {isDestroyed && (
+                            <div className="bg-red-50 border border-red-300 rounded-xl p-2.5 text-xs flex flex-col gap-2">
+                              <div className="font-bold text-red-900 flex items-center justify-between gap-2">
+                                <span>💥 {currentInfo.title} förstörd!</span>
+                                <span className="text-[10px] font-bold bg-red-200/80 text-red-900 px-1.5 py-0.5 rounded">
+                                  0 kr/dag
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-red-800 leading-snug">
+                                {selectedPlot.damageNote ||
+                                  `Denna ${currentInfo.title.toLowerCase()} totalförstördes och behöver rensas. Efter rensning kan du bygga valfritt på tomten!`}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => handleClearDestroyedPlot(selectedPlot.id)}
+                                className="w-full bg-red-700 hover:bg-red-800 active:scale-[0.98] text-white font-bold py-2 px-3 rounded-lg text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                              >
+                                <span>
+                                  🧹 Rensa {currentInfo.title.toLowerCase()} ({clearDebrisCost.toLocaleString('sv-SE')} {t.moneyLabel})
+                                </span>
+                              </button>
+                            </div>
+                          )}
+
+                          {isDamaged && (
+                            <div className="bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-xs flex flex-col gap-2">
+                              <div className="font-bold text-amber-950 flex items-center justify-between gap-2">
+                                <span>🔧 {currentInfo.title} skadad</span>
+                                <span className="text-[10px] font-bold bg-amber-200 text-amber-950 px-1.5 py-0.5 rounded">
+                                  Stängd (0 kr/dag)
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-amber-900 leading-snug">
+                                {selectedPlot.damageNote ||
+                                  `Denna ${currentInfo.title.toLowerCase()} skadades och behöver lagas innan den kan användas igen.`}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => handleRepairPlot(selectedPlot.id)}
+                                className="w-full bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white font-bold py-2 px-3 rounded-lg text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                              >
+                                <span>
+                                  🔧 Laga {currentInfo.title.toLowerCase()} ({repairCost.toLocaleString('sv-SE')} {t.moneyLabel})
+                                </span>
+                              </button>
+                            </div>
+                          )}
+
                           <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 text-xs flex flex-col gap-1.5">
                             <div className="flex items-center justify-between font-bold text-[#1b4332]">
                               <span>{currentInfo.emoji} {currentInfo.title}</span>
-                              <span className="text-[11px] font-semibold text-emerald-700">{currentInfo.incomeDesc}</span>
+                              <span
+                                className={`text-[11px] font-semibold ${
+                                  isDestroyed
+                                    ? 'text-red-700 line-through'
+                                    : isDamaged
+                                    ? 'text-amber-700 line-through'
+                                    : 'text-emerald-700'
+                                }`}
+                              >
+                                {currentInfo.incomeDesc}
+                              </span>
                             </div>
 
-                            {selectedPlot.type === 'pub' && (
+                            {selectedPlot.type === 'pub' && !isDamaged && !isDestroyed && (
                               <div className="flex items-center justify-between text-[11px] bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
                                 <span className="font-bold text-amber-950">🔞 Endast vuxna (18+)</span>
                                 <span className="font-semibold text-amber-800">
@@ -6379,7 +6765,7 @@ export default function App() {
                               </div>
                             )}
 
-                            {selectedPlot.type === 'service' && (
+                            {selectedPlot.type === 'service' && !isDamaged && !isDestroyed && (
                               <div className="flex flex-col gap-1.5 bg-purple-50/70 border border-purple-200 rounded-lg p-2">
                                 <div className="flex items-center justify-between text-[11px]">
                                   <span className="text-stone-600 font-semibold">Städstatus:</span>
@@ -6407,7 +6793,7 @@ export default function App() {
                               </div>
                             )}
 
-                            {currentInfo.isRental && (
+                            {currentInfo.isRental && !isDamaged && !isDestroyed && (
                               <div className="flex items-center justify-between text-[11px]">
                                 <span className="text-stone-500">Status:</span>
                                 {occupant ? (
@@ -6432,33 +6818,35 @@ export default function App() {
                             )}
                           </div>
 
-                          <div className="flex items-center gap-1.5">
-                            {upgradeInfo && (
+                          {!isDestroyed && (
+                            <div className="flex items-center gap-1.5">
+                              {upgradeInfo && !isDamaged && (
+                                <button
+                                  type="button"
+                                  disabled={isUpgradeMaxed}
+                                  onClick={() => handleUpgradePlot(selectedPlot.id)}
+                                  className={`flex-1 font-bold py-2 px-2.5 rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1 ${
+                                    isUpgradeMaxed
+                                      ? 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'
+                                      : 'bg-[#2d6a4f] hover:bg-[#1b4332] text-white shadow-xs cursor-pointer'
+                                  }`}
+                                >
+                                  {isUpgradeMaxed ? (
+                                    <span>Max ({upgradeCount}/{upgradeLimit})</span>
+                                  ) : (
+                                    <span>⬆️ {t.upgradeTitle} ({Math.round(upgradeInfo.baseCost * costFactor)} {t.moneyLabel})</span>
+                                  )}
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                disabled={isUpgradeMaxed}
-                                onClick={() => handleUpgradePlot(selectedPlot.id)}
-                                className={`flex-1 font-bold py-2 px-2.5 rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1 ${
-                                  isUpgradeMaxed
-                                    ? 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'
-                                    : 'bg-[#2d6a4f] hover:bg-[#1b4332] text-white shadow-xs cursor-pointer'
-                                }`}
+                                onClick={() => handleDemolish(selectedPlot.id)}
+                                className={`${upgradeInfo && !isDamaged ? 'px-3' : 'w-full'} bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold py-2 rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1 cursor-pointer`}
                               >
-                                {isUpgradeMaxed ? (
-                                  <span>Max ({upgradeCount}/{upgradeLimit})</span>
-                                ) : (
-                                  <span>⬆️ {t.upgradeTitle} ({Math.round(upgradeInfo.baseCost * costFactor)} {t.moneyLabel})</span>
-                                )}
+                                <span>🗑 {t.demolishBtn}</span>
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleDemolish(selectedPlot.id)}
-                              className={`${upgradeInfo ? 'px-3' : 'w-full'} bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold py-2 rounded-xl text-[11px] transition-colors flex items-center justify-center gap-1 cursor-pointer`}
-                            >
-                              <span>🗑 {t.demolishBtn}</span>
-                            </button>
-                          </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })()}
@@ -8593,6 +8981,7 @@ export default function App() {
                           setLawnCompanyRequired(false);
                           setUnpaidLawnInvoice(0);
                           setPraisedPlusTypesOnSite([]);
+                          setLastWorldEventDay(0);
                           addLog(`🛡️ [Admin] Hoppade direkt till ${c.name} (${c.location})`, 'success');
                           setShowAdminModal(false);
                         }}

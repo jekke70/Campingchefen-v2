@@ -3,7 +3,8 @@ export type NewspaperKind =
   | 'service_apology'
   | 'stagnation_complaint'
   | 'luxury_praise'
-  | 'competitor_plus';
+  | 'competitor_plus'
+  | 'world_event';
 
 export type NewspaperIllustrationKey =
   | 'dirty_service'
@@ -16,7 +17,15 @@ export type NewspaperIllustrationKey =
   | 'rival_island'
   | 'rival_mountains'
   | 'rival_weekend'
-  | 'rival_expansion';
+  | 'rival_expansion'
+  | 'event_flood'
+  | 'event_lightning'
+  | 'event_storm'
+  | 'event_heatwave'
+  | 'event_boar'
+  | 'event_festival'
+  | 'event_award'
+  | 'event_water_leak';
 
 export interface NewspaperArticle {
   id: string;
@@ -32,13 +41,15 @@ export interface NewspaperArticle {
   quote: string;
   quoteAuthor: string;
   illustration: NewspaperIllustrationKey;
+  illustrationCaption?: string;
+  closeButtonLabel?: string;
   impactBadge?: string;
   impactTone?: 'negative' | 'positive' | 'rival';
   plusFeatureHighlight?: string;
   rivalName?: string;
 }
 
-interface RegionalPressProfile {
+export interface RegionalPressProfile {
   paperName: string;
   regionLabel: string;
   waterPhrase: string;
@@ -158,7 +169,7 @@ const REGIONAL_PRESS_BY_SITE: Record<number, RegionalPressProfile> = {
   },
 };
 
-const getRegionalPress = (campsiteId: number): RegionalPressProfile => {
+export const getRegionalPress = (campsiteId: number): RegionalPressProfile => {
   return REGIONAL_PRESS_BY_SITE[campsiteId] || REGIONAL_PRESS_BY_SITE[1];
 };
 
