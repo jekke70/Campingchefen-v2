@@ -1,8 +1,13 @@
-export type NewspaperKind = 'service_scandal' | 'service_apology' | 'competitor_plus';
+export type NewspaperKind =
+  | 'service_scandal'
+  | 'service_apology'
+  | 'stagnation_complaint'
+  | 'competitor_plus';
 
 export type NewspaperIllustrationKey =
   | 'dirty_service'
   | 'clean_apology'
+  | 'stagnation_campers'
   | 'rival_spa'
   | 'rival_shellfish'
   | 'rival_vip'
@@ -206,6 +211,34 @@ export const createServiceApologyArticle = (
     illustration: 'clean_apology',
     impactBadge: `Ryktet reparerat: +${recoveredRating.toFixed(1)} ⭐ tillbaka (60 % av förlorat betyg)`,
     impactTone: 'positive',
+  };
+};
+
+export const createStagnationComplaintArticle = (
+  campsiteId: number,
+  campsiteName: string,
+  day: number,
+  stagnationDays: number,
+  ratingDrop: number
+): NewspaperArticle => {
+  const region = getRegionalPress(campsiteId);
+  const nearbyRival = region.nearbyRivals[0] || 'granncampingen';
+  return {
+    id: `stagnation_complaint_day_${day}`,
+    kind: 'stagnation_complaint',
+    paperName: region.paperName,
+    sectionLabel: 'Lokalnytt · Campingkoll',
+    day,
+    headline: `Campare tröttnar på ${campsiteName}: ”Ingenting utvecklas – vi funderar på att flytta”`,
+    subheadline: `Inte en enda ny satsning på ${stagnationDays} dagar får gästerna att höja rösten och se sig om efter andra campingar ${region.regionLabel}.`,
+    byline: 'Av Henrik Sjöberg, lokalreporter',
+    lead: `Besvikna säsongsgäster och husbilsåkare på ${campsiteName} hör nu av sig till ${region.paperName}. Trots fulla dagar på platsen står utvecklingen helt stilla.`,
+    body: `Gästerna uppger att inget nytt har byggts, röjts eller förbättrats på ${stagnationDays} dagar i rad. Flera familjer berättar att de nu överväger att packa ihop och flytta över till ${nearbyRival} om inte campingchefen börjar utveckla anläggningen med fler platser, aktiviteter eller marknadsföring.`,
+    quote: 'Det räcker inte att bara klippa gräset och vänta på nästa dag. Vi vill se att campingen lever och utvecklas – annars rullar vi vidare imorgon!',
+    quoteAuthor: 'Säsongscamparna på sektion A',
+    illustration: 'stagnation_campers',
+    impactBadge: `Betyget sjönk med -${ratingDrop.toFixed(1)} ⭐ · Bygg, röj, uppgradera eller marknadsför för att vända trenden`,
+    impactTone: 'negative',
   };
 };
 

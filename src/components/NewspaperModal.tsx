@@ -59,6 +59,36 @@ const EditorialIllustration: React.FC<{ kind: NewspaperIllustrationKey }> = ({ k
     );
   }
 
+  if (kind === 'stagnation_campers') {
+    return (
+      <svg viewBox="0 0 360 120" className="w-full h-28 sm:h-32 block" role="img" aria-label="Illustration av campare som funderar på att flytta">
+        <rect width="360" height="120" fill="#f3ead8" />
+        <rect x="0" y="90" width="360" height="30" fill="#d6cbb4" />
+        {/* Empty overgrown plots on left */}
+        <rect x="24" y="68" width="66" height="22" rx="2" fill="#cbd5c0" stroke="#57534e" strokeWidth="1.5" strokeDasharray="4 3" />
+        <text x="36" y="83" fontSize="9" fill="#57534e" fontWeight="bold">INGET NYTT</text>
+        {/* Packing caravan on right */}
+        <rect x="192" y="48" width="96" height="40" rx="8" fill="#fffdf7" stroke="#292524" strokeWidth="2" />
+        <rect x="210" y="57" width="26" height="15" rx="2" fill="#e0f2fe" stroke="#292524" strokeWidth="1.5" />
+        <rect x="246" y="57" width="26" height="15" rx="2" fill="#e0f2fe" stroke="#292524" strokeWidth="1.5" />
+        <circle cx="218" cy="90" r="8" fill="#292524" />
+        <circle cx="266" cy="90" r="8" fill="#292524" />
+        {/* Motion lines showing ready to leave */}
+        <line x1="296" y1="62" x2="318" y2="62" stroke="#991b1b" strokeWidth="2" strokeLinecap="round" />
+        <line x1="298" y1="72" x2="326" y2="72" stroke="#991b1b" strokeWidth="2" strokeLinecap="round" />
+        <line x1="296" y1="82" x2="314" y2="82" stroke="#991b1b" strokeWidth="2" strokeLinecap="round" />
+        {/* Dissatisfied campers */}
+        <circle cx="136" cy="64" r="8" fill="#3f3a32" />
+        <path d="M124 92 Q136 74 148 92" fill="#57534e" />
+        <circle cx="164" cy="66" r="7.5" fill="#3f3a32" />
+        <path d="M153 92 Q164 76 175 92" fill="#57534e" />
+        {/* Speech bubble */}
+        <rect x="108" y="20" width="94" height="24" rx="6" fill="#ffffff" stroke="#991b1b" strokeWidth="1.5" />
+        <text x="116" y="36" fontSize="10" fontWeight="bold" fill="#991b1b">Vi flyttar snart!</text>
+      </svg>
+    );
+  }
+
   // Competitor / Rival broadsheet editorial illustration
   const accentColor =
     kind === 'rival_spa'
@@ -102,6 +132,7 @@ export const NewspaperModal: React.FC<NewspaperModalProps> = ({
   onOpenPlus,
 }) => {
   const isScandal = article.kind === 'service_scandal';
+  const isStagnation = article.kind === 'stagnation_complaint';
   const isApology = article.kind === 'service_apology';
   const isRival = article.kind === 'competitor_plus';
 
@@ -145,7 +176,7 @@ export const NewspaperModal: React.FC<NewspaperModalProps> = ({
             <h2
               id="newspaper-headline"
               className={`font-serif text-2xl sm:text-[28px] font-black leading-tight text-balance ${
-                isScandal
+                isScandal || isStagnation
                   ? 'text-red-950'
                   : isApology
                   ? 'text-[#1b4332]'
@@ -169,6 +200,8 @@ export const NewspaperModal: React.FC<NewspaperModalProps> = ({
             <div className="px-3 py-1.5 border-t border-stone-400/60 text-[11px] italic text-stone-600">
               {isScandal
                 ? 'Arkivbild: Servicehuset väckte starka reaktioner bland veckans gäster.'
+                : isStagnation
+                ? 'Flera gäster har redan börjat packa husvagnen efter flera dagar utan utveckling.'
                 : isApology
                 ? 'Professionella städteam ryckte ut tidigt på morgonen.'
                 : `Konkurrenten ${article.rivalName || 'i grannkommunen'} drar fulla hus efter sin nya storsatsning.`}
@@ -228,6 +261,8 @@ export const NewspaperModal: React.FC<NewspaperModalProps> = ({
             >
               {isScandal
                 ? 'Förstått – dags att städa'
+                : isStagnation
+                ? 'Förstått – dags att utveckla campingen'
                 : isApology
                 ? 'Skönt – tillbaka till campingen'
                 : isPlusUnlocked

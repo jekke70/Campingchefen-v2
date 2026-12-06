@@ -34,10 +34,12 @@ import { CampsiteSceneViewer } from './components/CampsiteSceneViewer';
 import { MapReceptionOverlay, ReceptionHubModal } from './components/ReceptionBuilding';
 import { NewspaperModal } from './components/NewspaperModal';
 import { ServiceHouseRequiredModal } from './components/ServiceHouseRequiredModal';
+import { LawnCompanyModal } from './components/LawnCompanyModal';
 import {
   NewspaperArticle,
   createServiceScandalArticle,
   createServiceApologyArticle,
+  createStagnationComplaintArticle,
   pickCompetitorPlusArticle
 } from './data/newspaperArticles';
 import mapGotlandImg from './assets/images/map_gotland_kalkstensvik_1796421941061.jpg';
@@ -1365,12 +1367,24 @@ export default function App() {
   const [serviceDirtDays, setServiceDirtDays] = useState<number>(0);
   const [serviceLostRating, setServiceLostRating] = useState<number>(0);
   const [serviceScandalPublished, setServiceScandalPublished] = useState<boolean>(false);
+  const [daysWithoutDevelopment, setDaysWithoutDevelopment] = useState<number>(0);
+  const [developedToday, setDevelopedToday] = useState<boolean>(false);
+  const [stagnationArticlePublished, setStagnationArticlePublished] = useState<boolean>(false);
+  const [daysWithoutMowing, setDaysWithoutMowing] = useState<number>(0);
+  const [mowedToday, setMowedToday] = useState<boolean>(false);
+  const [lawnCompanyRequired, setLawnCompanyRequired] = useState<boolean>(false);
+  const [unpaidLawnInvoice, setUnpaidLawnInvoice] = useState<number>(0);
   const [consecutiveEmptyDays, setConsecutiveEmptyDays] = useState<number>(1);
   const [lastCompetitorArticleDay, setLastCompetitorArticleDay] = useState<number>(0);
   const [seenCompetitorArticleIds, setSeenCompetitorArticleIds] = useState<string[]>([]);
   const [activeNewspaper, setActiveNewspaper] = useState<NewspaperArticle | null>(null);
   const [showServiceRequiredSign, setShowServiceRequiredSign] = useState<boolean>(false);
   const [isCleaningAnimation, setIsCleaningAnimation] = useState<boolean>(false);
+
+  const LAWN_COMPANY_COST = 1000;
+  const LAWN_INVOICE_TRIGGER_BALANCE = 1500;
+  const lawnInvoiceDueThreshold = Math.max(LAWN_INVOICE_TRIGGER_BALANCE, unpaidLawnInvoice);
+  const isLawnInvoiceDueNow = unpaidLawnInvoice > 0 && money >= lawnInvoiceDueThreshold;
   const [pendingNextDayAfterEvening, setPendingNextDayAfterEvening] = useState<{ pubClosedForEvening: boolean } | null>(null);
   const [currentProblem, setCurrentProblem] = useState<GuestProblem | null>(null);
   const lastProblemSceneRef = useRef<ProblemSceneKey | null>(null);
@@ -1481,6 +1495,13 @@ export default function App() {
         if (typeof data.serviceDirtDays === 'number') setServiceDirtDays(Math.max(0, data.serviceDirtDays));
         if (typeof data.serviceLostRating === 'number') setServiceLostRating(Math.max(0, data.serviceLostRating));
         if (typeof data.serviceScandalPublished === 'boolean') setServiceScandalPublished(data.serviceScandalPublished);
+        if (typeof data.daysWithoutDevelopment === 'number') setDaysWithoutDevelopment(Math.max(0, data.daysWithoutDevelopment));
+        if (typeof data.developedToday === 'boolean') setDevelopedToday(data.developedToday);
+        if (typeof data.stagnationArticlePublished === 'boolean') setStagnationArticlePublished(data.stagnationArticlePublished);
+        if (typeof data.daysWithoutMowing === 'number') setDaysWithoutMowing(Math.max(0, data.daysWithoutMowing));
+        if (typeof data.mowedToday === 'boolean') setMowedToday(data.mowedToday);
+        if (typeof data.lawnCompanyRequired === 'boolean') setLawnCompanyRequired(data.lawnCompanyRequired);
+        if (typeof data.unpaidLawnInvoice === 'number') setUnpaidLawnInvoice(Math.max(0, data.unpaidLawnInvoice));
         if (typeof data.consecutiveEmptyDays === 'number') {
           setConsecutiveEmptyDays(Math.max(0, data.consecutiveEmptyDays));
         } else if (Array.isArray(data.guests)) {
@@ -1639,6 +1660,13 @@ export default function App() {
       serviceDirtDays,
       serviceLostRating,
       serviceScandalPublished,
+      daysWithoutDevelopment,
+      developedToday,
+      stagnationArticlePublished,
+      daysWithoutMowing,
+      mowedToday,
+      lawnCompanyRequired,
+      unpaidLawnInvoice,
       consecutiveEmptyDays,
       lastCompetitorArticleDay,
       seenCompetitorArticleIds,
@@ -1669,6 +1697,13 @@ export default function App() {
     serviceDirtDays,
     serviceLostRating,
     serviceScandalPublished,
+    daysWithoutDevelopment,
+    developedToday,
+    stagnationArticlePublished,
+    daysWithoutMowing,
+    mowedToday,
+    lawnCompanyRequired,
+    unpaidLawnInvoice,
     consecutiveEmptyDays,
     lastCompetitorArticleDay,
     seenCompetitorArticleIds,
@@ -2034,6 +2069,13 @@ export default function App() {
     setServiceDirtDays(0);
     setServiceLostRating(0);
     setServiceScandalPublished(false);
+    setDaysWithoutDevelopment(0);
+    setDevelopedToday(false);
+    setStagnationArticlePublished(false);
+    setDaysWithoutMowing(0);
+    setMowedToday(false);
+    setLawnCompanyRequired(false);
+    setUnpaidLawnInvoice(0);
     setConsecutiveEmptyDays(1);
     setActiveNewspaper(null);
     setShowServiceRequiredSign(false);
@@ -2114,6 +2156,13 @@ export default function App() {
     setServiceDirtDays(0);
     setServiceLostRating(0);
     setServiceScandalPublished(false);
+    setDaysWithoutDevelopment(0);
+    setDevelopedToday(false);
+    setStagnationArticlePublished(false);
+    setDaysWithoutMowing(0);
+    setMowedToday(false);
+    setLawnCompanyRequired(false);
+    setUnpaidLawnInvoice(0);
     setConsecutiveEmptyDays(1);
     setLastCompetitorArticleDay(0);
     setSeenCompetitorArticleIds([]);
@@ -2205,7 +2254,9 @@ export default function App() {
   const canAdvanceToNextCampsite = Boolean(
     nextCampsite &&
     money >= nextCampsiteReqMoney &&
-    rating >= nextCampsite.unlockRating
+    rating >= nextCampsite.unlockRating &&
+    !lawnCompanyRequired &&
+    unpaidLawnInvoice === 0
   );
 
   // Automatically open centered celebration modal when current campsite's goal is reached
@@ -2258,6 +2309,13 @@ export default function App() {
       setServiceDirtDays(0);
       setServiceLostRating(0);
       setServiceScandalPublished(false);
+      setDaysWithoutDevelopment(0);
+      setDevelopedToday(false);
+      setStagnationArticlePublished(false);
+      setDaysWithoutMowing(0);
+      setMowedToday(false);
+      setLawnCompanyRequired(false);
+      setUnpaidLawnInvoice(0);
       setConsecutiveEmptyDays(1);
       setActiveNewspaper(null);
       setShowServiceRequiredSign(false);
@@ -2281,6 +2339,16 @@ export default function App() {
       return;
     }
 
+    if (lawnCompanyRequired || unpaidLawnInvoice > 0) {
+      soundFX.playAlert();
+      setInsufficientFundsWarning(
+        lawnCompanyRequired
+          ? 'Anlita först gräsklippningsfirman (1 000 kr) innan du går vidare till nästa camping!'
+          : `Betala först din obetalda räkning på ${unpaidLawnInvoice.toLocaleString('sv-SE')} kr till gräsklippningsfirman!`
+      );
+      return;
+    }
+
     const reqMoney = Math.round(target.unlockMoney * unlockRequirementMultiplier);
     if (money < reqMoney || rating < target.unlockRating) {
       setInsufficientFundsWarning(`Du uppfyller inte kraven för ${target.name}! Kräver ${reqMoney.toLocaleString()} kr och ${target.unlockRating} ⭐.`);
@@ -2297,6 +2365,17 @@ export default function App() {
     if (target.isPlus && !isPlusUnlocked) {
       setPendingNextCampsite(null);
       setShowPlusModal(true);
+      return;
+    }
+
+    if (lawnCompanyRequired || unpaidLawnInvoice > 0) {
+      setPendingNextCampsite(null);
+      soundFX.playAlert();
+      setInsufficientFundsWarning(
+        lawnCompanyRequired
+          ? 'Anlita först gräsklippningsfirman (1 000 kr) innan du går vidare till nästa camping!'
+          : `Betala först din obetalda räkning på ${unpaidLawnInvoice.toLocaleString('sv-SE')} kr till gräsklippningsfirman!`
+      );
       return;
     }
 
@@ -2332,6 +2411,13 @@ export default function App() {
     setServiceDirtDays(0);
     setServiceLostRating(0);
     setServiceScandalPublished(false);
+    setDaysWithoutDevelopment(0);
+    setDevelopedToday(false);
+    setStagnationArticlePublished(false);
+    setDaysWithoutMowing(0);
+    setMowedToday(false);
+    setLawnCompanyRequired(false);
+    setUnpaidLawnInvoice(0);
     setConsecutiveEmptyDays(1);
     setActiveNewspaper(null);
     setShowServiceRequiredSign(false);
@@ -2363,8 +2449,33 @@ export default function App() {
     }, 1200);
   };
 
+  const markDevelopmentActivity = () => {
+    setDevelopedToday(true);
+    setDaysWithoutDevelopment(0);
+    setStagnationArticlePublished(false);
+  };
+
+  const isBlockedByLawnObligation = (): boolean => {
+    if (isLawnInvoiceDueNow) {
+      soundFX.playAlert();
+      setInsufficientFundsWarning(
+        `Du har minst ${lawnInvoiceDueThreshold.toLocaleString('sv-SE')} kr på kontot — betala först räkningen på ${unpaidLawnInvoice.toLocaleString('sv-SE')} kr till gräsklippningsfirman!`
+      );
+      return true;
+    }
+    if (lawnCompanyRequired) {
+      soundFX.playAlert();
+      setInsufficientFundsWarning(
+        `Gräset har vuxit igen — anlita gräsklippningsfirman (${LAWN_COMPANY_COST.toLocaleString('sv-SE')} kr) först!`
+      );
+      return true;
+    }
+    return false;
+  };
+
   // Clear plot
   const handleClearPlot = (id: number) => {
+    if (isBlockedByLawnObligation()) return;
     if (isMowButtonZoneCell(id, activeGrid.cols, activeGrid.rows)) return;
     const terrain = activeTerrain[id] ?? 'grass';
     if (terrain !== 'grass') {
@@ -2383,6 +2494,7 @@ export default function App() {
     triggerPlotAnimation(id);
     setPlots(plots.map(p => p.id === id ? { ...p, type: 'cleared', grassLevel: 20 } : p));
     setStats(s => ({ ...s, plotsCleared: s.plotsCleared + 1 }));
+    markDevelopmentActivity();
     addLog(`Röjde sly och mark på ruta #${id + 1} (${currentCampsite.name}).`, 'success');
     soundFX.playBuild();
   };
@@ -2408,6 +2520,7 @@ export default function App() {
 
   // Build structure
   const handleBuild = (id: number, type: PlotType, baseCost: number) => {
+    if (isBlockedByLawnObligation()) return;
     if (isMowButtonZoneCell(id, activeGrid.cols, activeGrid.rows)) return;
     const terrain = activeTerrain[id] ?? 'grass';
     const waterTypes: PlotType[] = ['pier', 'canoe', 'sauna'];
@@ -2468,6 +2581,7 @@ export default function App() {
     setMoney(m => Math.max(0, m - cost));
     triggerPlotAnimation(id);
     setPlots(plots.map(p => p.id === id ? { ...p, type, builtDay: day } : p));
+    markDevelopmentActivity();
     soundFX.playBuild();
     setSelectedPlotId(null);
 
@@ -2541,6 +2655,7 @@ export default function App() {
   };
 
   const handleUpgradePlot = (id: number) => {
+    if (isBlockedByLawnObligation()) return;
     const plot = plots.find(p => p.id === id);
     if (!plot) return;
     const terrain = activeTerrain[id] ?? 'grass';
@@ -2574,6 +2689,7 @@ export default function App() {
     setMoney(m => Math.max(0, m - cost));
     triggerPlotAnimation(id);
     setPlots(plots.map(p => p.id === id ? { ...p, type: upgrade.targetType, builtDay: day } : p));
+    markDevelopmentActivity();
     soundFX.playBuild();
     setSelectedPlotId(null);
     addLog(`⬆️ Uppgraderade ruta #${id + 1} till ${upgrade.label}!`, 'success');
@@ -2583,16 +2699,7 @@ export default function App() {
     if (upgrade.targetType === 'canoe') setRating(r => Math.min(5.0, parseFloat((r + 0.15).toFixed(1))));
   };
 
-  // Mow grass
-  const handleMowGrass = () => {
-    const cost = Math.round(50 * costFactor);
-    if (money < cost) {
-      notifyInsufficientFunds(cost);
-      return;
-    }
-    setInsufficientFundsWarning(null);
-    moneyRef.current = Math.max(0, moneyRef.current - cost);
-    setMoney(m => Math.max(0, m - cost));
+  const runMowAnimationAndClearGrass = () => {
     const mowTargetIds = plots
       .filter(
         p =>
@@ -2619,10 +2726,86 @@ export default function App() {
     }, activeGrid.total > 80 ? 45 : 120);
 
     setPlots(plots.map(p => ({ ...p, grassLevel: 0 })));
-    setRating(r => Math.min(5.0, parseFloat((r + 0.1).toFixed(1))));
+    setDaysWithoutMowing(0);
+    setMowedToday(true);
     setStats(s => ({ ...s, timesMowed: s.timesMowed + 1 }));
-    addLog('🚜 Gräsklipparen körde över alla tomter och klippte gräset! Gästerna jublar.', 'success');
     soundFX.playMow();
+  };
+
+  // Mow grass (prevents spamming mow to farm 5 stars without developing the campsite)
+  const handleMowGrass = () => {
+    if (isBlockedByLawnObligation()) return;
+    const grassPlots = plots.filter(p => (activeTerrain[p.id] ?? 'grass') === 'grass');
+    const maxGrassBeforeMow = grassPlots.reduce((max, p) => Math.max(max, p.grassLevel), 0);
+    const avgGrassBeforeMow =
+      grassPlots.length > 0
+        ? grassPlots.reduce((sum, p) => sum + p.grassLevel, 0) / grassPlots.length
+        : 0;
+
+    if (maxGrassBeforeMow < 15) {
+      addLog('🌱 Gräset är redan nyklippt idag! Utveckla campingen med fler byggnader eller uppgraderingar för högre betyg.', 'info');
+      return;
+    }
+
+    const cost = Math.round(50 * costFactor);
+    if (money < cost) {
+      notifyInsufficientFunds(cost);
+      return;
+    }
+    setInsufficientFundsWarning(null);
+    moneyRef.current = Math.max(0, moneyRef.current - cost);
+    setMoney(m => Math.max(0, m - cost));
+    const shouldGrantMowRating = !mowedToday && avgGrassBeforeMow >= 20 && daysWithoutDevelopment < 3;
+    runMowAnimationAndClearGrass();
+    if (shouldGrantMowRating) {
+      setRating(r => Math.min(5.0, parseFloat((r + 0.1).toFixed(1))));
+      addLog('🚜 Gräsklipparen körde över alla tomter och klippte gräset! Gästerna uppskattar den fina gräsmattan.', 'success');
+    } else if (daysWithoutDevelopment >= 3) {
+      addLog('🚜 Gräset är klippt, men gästerna saknar utveckling på campingen – bara gräsklippning höjer inte betyget längre.', 'warning');
+    } else {
+      addLog('🚜 Gräsklipparen körde över alla tomter och klippte gräset.', 'success');
+    }
+  };
+
+  // Mandatory external lawn-mowing company when grass has not been mowed for several days (1000 kr or invoice payable at 1500 kr)
+  const handleHireLawnCompany = () => {
+    setInsufficientFundsWarning(null);
+    if (money >= LAWN_COMPANY_COST) {
+      moneyRef.current = Math.max(0, moneyRef.current - LAWN_COMPANY_COST);
+      setMoney(m => Math.max(0, m - LAWN_COMPANY_COST));
+      setLawnCompanyRequired(false);
+      runMowAnimationAndClearGrass();
+      addLog(
+        `🚜 Gräsklippningsfirman anlitades och röjde det igenvuxna gräset (${LAWN_COMPANY_COST.toLocaleString('sv-SE')} kr drogs från kontot).`,
+        'warning'
+      );
+    } else {
+      setUnpaidLawnInvoice(prev => prev + LAWN_COMPANY_COST);
+      setLawnCompanyRequired(false);
+      runMowAnimationAndClearGrass();
+      addLog(
+        `🧾 Gräsklippningsfirman klippte gräset mot räkning (${LAWN_COMPANY_COST.toLocaleString('sv-SE')} kr). Räkningen måste betalas så fort du har ${LAWN_INVOICE_TRIGGER_BALANCE.toLocaleString('sv-SE')} kr på kontot!`,
+        'warning'
+      );
+    }
+  };
+
+  const handlePayLawnInvoice = () => {
+    if (unpaidLawnInvoice <= 0) return;
+    if (money < unpaidLawnInvoice) {
+      notifyInsufficientFunds(unpaidLawnInvoice);
+      return;
+    }
+    const paidAmount = unpaidLawnInvoice;
+    setInsufficientFundsWarning(null);
+    moneyRef.current = Math.max(0, moneyRef.current - paidAmount);
+    setMoney(m => Math.max(0, m - paidAmount));
+    setUnpaidLawnInvoice(0);
+    soundFX.playCash();
+    addLog(
+      `💳 Betalade räkningen till gräsklippningsfirman (${paidAmount.toLocaleString('sv-SE')} kr). Skulden är nu helt löst!`,
+      'success'
+    );
   };
 
   // Clean service house (exact doubling staircase: Dag 1 = 50 kr, Dag 2 = 100 kr, Dag 3 = 200 kr, Dag 4 = 400 kr...)
@@ -2672,6 +2855,7 @@ export default function App() {
 
   // Buy Marketing Campaign
   const buyCampaign = (campaignType: 'sign' | 'local' | 'magazine' | 'app') => {
+    if (isBlockedByLawnObligation()) return;
     let title = '';
     let baseCost = 0;
     let duration = 3;
@@ -2728,6 +2912,7 @@ export default function App() {
         bonusGuests: bonus
       }
     ]);
+    markDevelopmentActivity();
 
     addLog(`📣 Startade marknadsföringskampanj: "${title}" (${cost} kr).`, 'success');
     soundFX.playBuild();
@@ -3584,35 +3769,45 @@ export default function App() {
       }
     });
 
-    const newCheckoutReviews: GuestReviewItem[] = newlyDeparted.map(g => {
-      let stars = Math.min(5, Math.max(1, Math.round(rating + (Math.random() * 0.6 - 0.3))));
-      const possibleTexts = [
-        "Mysig stämning vid sjön! Hit kommer vi garanterat igen.",
-        "Fint läge och trevlig personal. Rekommenderas starkt!",
-        "Helt okej ställe, men gräset kunde ha varit lite kortare.",
-        serviceCount > 0 && serviceDirtDays >= 2
-          ? "Servicehuset behöver verkligen städas – duscharna var inte fräscha!"
-          : "Fantastiskt servicehus och underbar morgonfika i kiosken!",
-        pubCount > 0
-          ? "Härlig kvällsstämning på 18+-puben med kall dryck och trevliga grannar!"
-          : "Lugnt och skönt i tallarna. Fem stjärnor av fem möjliga!"
-      ];
-      return {
-        id: Date.now().toString() + Math.random(),
-        guestName: g.name,
-        rating: stars,
-        text: possibleTexts[Math.floor(Math.random() * possibleTexts.length)],
-        day
-      };
-    });
-
-    setReviewsList(prev => [...newCheckoutReviews, ...prev].slice(0, 50));
-
     const avgGrass = grassPlotCount > 0 ? totalGrass / grassPlotCount : 0;
 
+    // Anti-stagnation rule: players cannot just build 3 plots, mow grass, and press Next Day to keep 5 stars
+    const hasBuiltPlotsForRules = plots.some(p => p.type !== 'overgrown' && p.type !== 'cleared');
+    const hasRoomToDevelop =
+      plots.some(p => (activeTerrain[p.id] ?? 'grass') === 'grass' && (p.type === 'overgrown' || p.type === 'cleared')) ||
+      plots.some(p => Boolean(getUpgradeOption(p.type, activeTerrain[p.id] ?? 'grass')));
+    const nextStagnationDays =
+      hasBuiltPlotsForRules && hasRoomToDevelop ? (developedToday ? 0 : daysWithoutDevelopment + 1) : 0;
+    setDevelopedToday(false);
+    setDaysWithoutDevelopment(nextStagnationDays);
+
+    // Unmown grass tracker: if player doesn't mow grass at all, rating drops and after 4 days a firm (1 000 kr) MUST be hired
+    const nextDaysWithoutMowing = grassPlotCount > 0 ? (mowedToday ? 0 : daysWithoutMowing + 1) : 0;
+    setMowedToday(false);
+    setDaysWithoutMowing(nextDaysWithoutMowing);
+    const shouldRequireLawnCompany = grassPlotCount > 0 && nextDaysWithoutMowing >= 4;
+
+    let stagnationRatingPenalty = 0;
+    if (nextStagnationDays >= 4) {
+      stagnationRatingPenalty = nextStagnationDays === 4 ? 0.3 : nextStagnationDays === 5 ? 0.4 : 0.5;
+      // Campers start moving out early when the campsite hasn't developed for 4+ days
+      if (remainingGuests.length > 0) {
+        const earlyLeaver = remainingGuests.pop();
+        if (earlyLeaver) newlyDeparted.push(earlyLeaver);
+      }
+    }
+
+    let unmownGrassPenalty = 0;
     let ratingMod = 0;
-    if (avgGrass > 60) ratingMod = -0.2;
-    else if (avgGrass < 20) ratingMod = +0.1;
+    if (nextDaysWithoutMowing >= 2) {
+      unmownGrassPenalty = nextDaysWithoutMowing >= 4 ? 0.4 : nextDaysWithoutMowing === 3 ? 0.3 : 0.2;
+      ratingMod -= unmownGrassPenalty;
+    } else if (avgGrass > 60) {
+      unmownGrassPenalty = 0.2;
+      ratingMod -= 0.2;
+    } else if (avgGrass < 20 && nextStagnationDays === 0) {
+      ratingMod += 0.1;
+    }
 
     // Service house cleanliness rating penalty staircase:
     // Clean (Dag 0): +0.15/service house | Uncleaned Dag 1: -0.1 | Dag 2: -0.2 | Dag 3: -0.4 | Dag 4+: -0.6
@@ -3635,6 +3830,10 @@ export default function App() {
       }
     }
 
+    if (stagnationRatingPenalty > 0) {
+      ratingMod = Math.min(-0.2, ratingMod - stagnationRatingPenalty);
+    }
+
     const nextServiceLostRating =
       serviceCount > 0 && serviceRatingPenalty > 0
         ? parseFloat((serviceLostRating + serviceRatingPenalty).toFixed(2))
@@ -3645,6 +3844,51 @@ export default function App() {
 
     const currentRating = Math.max(1.0, Math.min(5.0, parseFloat((rating + ratingMod).toFixed(1))));
     setRating(currentRating);
+
+    const newCheckoutReviews: GuestReviewItem[] = newlyDeparted.map(g => {
+      const stars = Math.min(
+        5,
+        Math.max(1, Math.round(currentRating + (Math.random() * 0.6 - 0.3)))
+      );
+      if (nextStagnationDays >= 4) {
+        return {
+          id: Date.now().toString() + Math.random(),
+          guestName: g.name,
+          rating: Math.min(stars, 2),
+          text: 'Campingen utvecklas inte alls – det räcker inte att bara klippa gräset. Vi funderar på att flytta till en annan camping!',
+          day
+        };
+      }
+      if (nextDaysWithoutMowing >= 2) {
+        return {
+          id: Date.now().toString() + Math.random(),
+          guestName: g.name,
+          rating: Math.min(stars, 2),
+          text: 'Gräset har inte klippts på flera dagar och når snart upp till knäna! Betyget får dras ner.',
+          day
+        };
+      }
+      const possibleTexts = [
+        "Mysig stämning vid sjön! Hit kommer vi garanterat igen.",
+        "Fint läge och trevlig personal. Rekommenderas starkt!",
+        "Helt okej ställe, men gräset kunde ha varit lite kortare.",
+        serviceCount > 0 && serviceDirtDays >= 2
+          ? "Servicehuset behöver verkligen städas – duscharna var inte fräscha!"
+          : "Fantastiskt servicehus och underbar morgonfika i kiosken!",
+        pubCount > 0
+          ? "Härlig kvällsstämning på 18+-puben med kall dryck och trevliga grannar!"
+          : "Lugnt och skönt i tallarna. Fem stjärnor av fem möjliga!"
+      ];
+      return {
+        id: Date.now().toString() + Math.random(),
+        guestName: g.name,
+        rating: stars,
+        text: possibleTexts[Math.floor(Math.random() * possibleTexts.length)],
+        day
+      };
+    });
+
+    setReviewsList(prev => [...newCheckoutReviews, ...prev].slice(0, 50));
 
     const updatedCampaigns = campaigns
       .map(c => ({ ...c, daysRemaining: c.daysRemaining - 1 }))
@@ -3658,10 +3902,11 @@ export default function App() {
     // Höga Kusten (Level 3) & Plus guests pay more for views
     const viewMultiplier = currentCampsite.id === 3 ? 1.25 : 1.0;
     const availableRvPlots = plots.filter(p => p.type === 'rv' || p.type === 'vip');
+    const stagnationArrivalFactor = nextStagnationDays >= 4 ? 0.6 : 1.0;
 
     availableTentPlots.forEach((plot, idx) => {
       const occupied = remainingGuests.some(g => g.plotId === plot.id) || newGuestsList.some(g => g.plotId === plot.id);
-      if (!occupied && (Math.random() < (currentRating / 5) || newGuestsList.length < totalBonusGuests)) {
+      if (!occupied && (Math.random() < (currentRating / 5) * stagnationArrivalFactor || newGuestsList.length < totalBonusGuests)) {
         const bundle = generateRichGuest('tent');
         newGuestsList.push({
           id: `tent_${day}_${idx}_${Math.random()}`,
@@ -3676,7 +3921,7 @@ export default function App() {
 
     availableRvPlots.forEach((plot, idx) => {
       const occupied = remainingGuests.some(g => g.plotId === plot.id) || newGuestsList.some(g => g.plotId === plot.id);
-      if (!occupied && (Math.random() < (currentRating / 4.5) || newGuestsList.length < totalBonusGuests)) {
+      if (!occupied && (Math.random() < (currentRating / 4.5) * stagnationArrivalFactor || newGuestsList.length < totalBonusGuests)) {
         const bundle = generateRichGuest(plot.type === 'vip' ? 'vip' : 'rv');
         newGuestsList.push({
           id: `rv_${day}_${idx}_${Math.random()}`,
@@ -3786,6 +4031,10 @@ export default function App() {
 
     const sampleReviews = newCheckoutReviews.length > 0
       ? newCheckoutReviews.map(r => r.text)
+      : nextStagnationDays >= 4
+      ? [`Campare klagar på att campingen inte utvecklats på ${nextStagnationDays} dagar och funderar på att flytta!`]
+      : nextDaysWithoutMowing >= 2
+      ? [`Gräset har inte klippts på ${nextDaysWithoutMowing} dagar – betyget sjunker!`]
       : serviceCount > 0 && nextDirtDays >= 2
       ? [`Servicehuset har inte städats på ${nextDirtDays} dagar (kostnad nu: ${getServiceCleanCost(nextDirtDays)} kr).`]
       : ["Lugn och harmonisk natt."];
@@ -3798,6 +4047,12 @@ export default function App() {
     }
     if (serviceCount > 0 && nextDirtDays >= 1) {
       extraNotes.push(`🧹 Städning servicehus (Dag ${nextDirtDays}): ${getServiceCleanCost(nextDirtDays)} kr`);
+    }
+    if (unmownGrassPenalty > 0) {
+      extraNotes.push(`🌿 Oklippt gräs (Dag ${nextDaysWithoutMowing}): -${unmownGrassPenalty.toFixed(1)} ⭐`);
+    }
+    if (stagnationRatingPenalty > 0) {
+      extraNotes.push(`📉 Ingen utveckling på ${nextStagnationDays} dagar: -${stagnationRatingPenalty.toFixed(1)} ⭐`);
     }
 
     setOvernightSummary({
@@ -3821,6 +4076,32 @@ export default function App() {
         'warning'
       );
     }
+    if (nextStagnationDays === 3) {
+      addLog(
+        '💬 Gästerna undrar när campingen ska utvecklas – bygg, röj, uppgradera eller marknadsför annars sjunker betyget imorgon!',
+        'warning'
+      );
+    }
+    if (stagnationRatingPenalty > 0) {
+      addLog(
+        `📉 Ingen utveckling på ${nextStagnationDays} dagar: betyget sjönk med -${stagnationRatingPenalty.toFixed(1)} ⭐ och campare funderar på att flytta!`,
+        'warning'
+      );
+    }
+    if (unmownGrassPenalty > 0) {
+      addLog(
+        `🌿 Oklippt gräs (Dag ${nextDaysWithoutMowing}): betyget sjönk med -${unmownGrassPenalty.toFixed(1)} ⭐.`,
+        'warning'
+      );
+    }
+    if (shouldRequireLawnCompany) {
+      setLawnCompanyRequired(true);
+      soundFX.playAlert();
+      addLog(
+        `🚜 Gräset har inte klippts på ${nextDaysWithoutMowing} dagar och vuxit igen! Du måste anlita en gräsklippningsfirma (${LAWN_COMPANY_COST.toLocaleString('sv-SE')} kr).`,
+        'warning'
+      );
+    }
     setDay(nextDay);
 
     // Newspaper Popup #1: After Day 4 without cleaning the Service House -> local press scandal!
@@ -3838,7 +4119,32 @@ export default function App() {
       );
     }
 
-    // Newspaper Popup #2: After Day 15 -> occasional competitor campsite articles showcasing Plus features
+    // Newspaper Popup #2: After 4 days without developing the campsite -> campers complain to the newspaper!
+    const shouldRepeatStagnationPress = nextStagnationDays >= 7 && (nextStagnationDays - 4) % 3 === 0;
+    if (
+      !newspaperOpenedThisMorning &&
+      nextStagnationDays >= 4 &&
+      (!stagnationArticlePublished || shouldRepeatStagnationPress)
+    ) {
+      setStagnationArticlePublished(true);
+      setActiveNewspaper(
+        createStagnationComplaintArticle(
+          currentCampsite.id,
+          currentCampsite.name,
+          nextDay,
+          nextStagnationDays,
+          stagnationRatingPenalty
+        )
+      );
+      newspaperOpenedThisMorning = true;
+      soundFX.playAlert();
+      addLog(
+        '📰 LOKALBLADET: Campare klagar i tidningen på att campingen inte utvecklas och funderar på att flytta!',
+        'warning'
+      );
+    }
+
+    // Newspaper Popup #3: After Day 15 -> occasional competitor campsite articles showcasing Plus features
     if (!newspaperOpenedThisMorning && nextDay >= 15) {
       const daysSinceLastRival = nextDay - lastCompetitorArticleDay;
       const rivalChance = lastCompetitorArticleDay === 0 ? 0.55 : 0.35;
@@ -3868,7 +4174,7 @@ export default function App() {
     const isEligibleDayForProblem = day > 1 && nextDay > 2 && daysSinceLastProblem >= 3;
     if (
       forceRegularProblem ||
-      (!skipProblemRoll && !newspaperOpenedThisMorning && hasBuiltPlots && isEligibleDayForProblem && Math.random() < 0.22)
+      (!skipProblemRoll && !newspaperOpenedThisMorning && !shouldRequireLawnCompany && hasBuiltPlots && isEligibleDayForProblem && Math.random() < 0.22)
     ) {
       setLastProblemDay(nextDay);
       setTimeout(() => {
@@ -3882,7 +4188,16 @@ export default function App() {
 
   // Next day button handler: intercepts FIRST with Evening Pub Brawl if pub exists & event rolls!
   const handleNextDay = () => {
-    if (currentProblem || pendingNextDayAfterEvening || activeNewspaper || showServiceRequiredSign) return;
+    if (
+      currentProblem ||
+      pendingNextDayAfterEvening ||
+      activeNewspaper ||
+      showServiceRequiredSign ||
+      lawnCompanyRequired ||
+      isLawnInvoiceDueNow
+    ) {
+      return;
+    }
 
     const hasPub = plots.some(p => p.type === 'pub');
     const hasBuiltPlots = plots.some(p => p.type !== 'overgrown' && p.type !== 'cleared');
@@ -4582,6 +4897,25 @@ export default function App() {
                       className="bg-[#1b4332] hover:bg-[#2d6a4f] text-white px-2.5 py-0.5 rounded-lg text-[11px] font-bold shadow-xs cursor-pointer whitespace-nowrap"
                     >
                       {t.restartCurrentBana}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {unpaidLawnInvoice > 0 && (
+              <div className="bg-red-50 border-b border-red-300 text-red-950 px-3 py-1.5 text-xs font-bold shrink-0">
+                <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-2 text-center">
+                  <span>
+                    🧾 Obetald räkning (Gräsklippningsfirma): {unpaidLawnInvoice.toLocaleString('sv-SE')} kr · Måste betalas så fort du har {lawnInvoiceDueThreshold.toLocaleString('sv-SE')} kr på kontot.
+                  </span>
+                  {money >= unpaidLawnInvoice && (
+                    <button
+                      type="button"
+                      onClick={handlePayLawnInvoice}
+                      className="bg-red-700 hover:bg-red-800 text-white px-2.5 py-0.5 rounded-lg text-[11px] font-bold shadow-xs cursor-pointer whitespace-nowrap"
+                    >
+                      💳 Betala nu ({unpaidLawnInvoice.toLocaleString('sv-SE')} kr)
                     </button>
                   )}
                 </div>
@@ -5642,11 +5976,27 @@ export default function App() {
                       handleMowGrass();
                     }}
                     disabled={isMowingAnimation}
-                    className="w-full h-full bg-[#3a5a40]/95 hover:bg-[#1b4332] active:scale-[0.98] disabled:opacity-70 text-white font-bold px-2 sm:px-3 py-1 rounded-lg sm:rounded-xl shadow-lg border-2 border-[#d8f3dc]/85 backdrop-blur-xs flex items-center justify-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs md:text-sm leading-none transition-all cursor-pointer whitespace-nowrap"
-                    title={`${t.mowGrassButton} (${Math.round(50 * costFactor)} ${t.moneyLabel})`}
+                    className={`w-full h-full active:scale-[0.98] disabled:opacity-70 text-white font-bold px-2 sm:px-3 py-1 rounded-lg sm:rounded-xl shadow-lg border-2 backdrop-blur-xs flex items-center justify-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs md:text-sm leading-none transition-all cursor-pointer whitespace-nowrap ${
+                      lawnCompanyRequired || daysWithoutMowing >= 3
+                        ? 'bg-red-700/95 hover:bg-red-800 border-red-200 animate-pulse'
+                        : daysWithoutMowing >= 2
+                        ? 'bg-amber-700/95 hover:bg-amber-800 border-amber-200'
+                        : 'bg-[#3a5a40]/95 hover:bg-[#1b4332] border-[#d8f3dc]/85'
+                    }`}
+                    title={
+                      lawnCompanyRequired
+                        ? `Gräsklippningsfirma krävs (${LAWN_COMPANY_COST} kr)`
+                        : `${t.mowGrassButton} (${Math.round(50 * costFactor)} ${t.moneyLabel})`
+                    }
                   >
                     <Scissors className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                    <span>🚜 {t.mowGrassButton} ({Math.round(50 * costFactor)} {t.moneyLabel})</span>
+                    <span>
+                      {lawnCompanyRequired
+                        ? `🚜 Anlita firma (${LAWN_COMPANY_COST} ${t.moneyLabel})`
+                        : daysWithoutMowing >= 2
+                        ? `🚜 ${t.mowGrassButton} · Dag ${daysWithoutMowing} (${Math.round(50 * costFactor)} ${t.moneyLabel})`
+                        : `🚜 ${t.mowGrassButton} (${Math.round(50 * costFactor)} ${t.moneyLabel})`}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -6176,10 +6526,22 @@ export default function App() {
                           type="button"
                           onClick={handleMowGrass}
                           disabled={isMowingAnimation}
-                          className="bg-[#3a5a40] hover:bg-[#1b4332] active:scale-[0.98] disabled:opacity-70 text-white font-bold px-3 py-2.5 rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                          className={`active:scale-[0.98] disabled:opacity-70 text-white font-bold px-3 py-2.5 rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs cursor-pointer ${
+                            lawnCompanyRequired || daysWithoutMowing >= 3
+                              ? 'bg-red-700 hover:bg-red-800 animate-pulse'
+                              : daysWithoutMowing >= 2
+                              ? 'bg-amber-700 hover:bg-amber-800'
+                              : 'bg-[#3a5a40] hover:bg-[#1b4332]'
+                          }`}
                         >
                           <Scissors className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">🚜 {t.mowGrassButton} ({Math.round(50 * costFactor)} {t.moneyLabel})</span>
+                          <span className="truncate">
+                            {lawnCompanyRequired
+                              ? `🚜 Anlita firma (${LAWN_COMPANY_COST} ${t.moneyLabel})`
+                              : daysWithoutMowing >= 2
+                              ? `🚜 ${t.mowGrassButton} · Dag ${daysWithoutMowing}`
+                              : `🚜 ${t.mowGrassButton} (${Math.round(50 * costFactor)} ${t.moneyLabel})`}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -7465,6 +7827,20 @@ export default function App() {
         />
       )}
 
+      {/* Mandatory Lawn-Mowing Company / Unpaid Invoice Modal */}
+      {(isLawnInvoiceDueNow || lawnCompanyRequired) && !activeNewspaper && !currentProblem && (
+        <LawnCompanyModal
+          mode={isLawnInvoiceDueNow ? 'pay_invoice' : 'hire'}
+          daysWithoutMowing={daysWithoutMowing}
+          money={money}
+          serviceCost={LAWN_COMPANY_COST}
+          unpaidInvoice={unpaidLawnInvoice}
+          invoiceTriggerBalance={lawnInvoiceDueThreshold}
+          onHireCompany={handleHireLawnCompany}
+          onPayInvoice={handlePayLawnInvoice}
+        />
+      )}
+
       {/* Campingchefen Plus Modal */}
       {showPlusModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-[70] animate-fade-in">
@@ -8145,6 +8521,13 @@ export default function App() {
                           setCurrentCampsiteId(c.id);
                           setPlots(createInitialPlotsForCampsite(siteGrid.cols, siteGrid.rows, siteGrid.terrain));
                           setSelectedPlotId(null);
+                          setDaysWithoutDevelopment(0);
+                          setDevelopedToday(false);
+                          setStagnationArticlePublished(false);
+                          setDaysWithoutMowing(0);
+                          setMowedToday(false);
+                          setLawnCompanyRequired(false);
+                          setUnpaidLawnInvoice(0);
                           addLog(`🛡️ [Admin] Hoppade direkt till ${c.name} (${c.location})`, 'success');
                           setShowAdminModal(false);
                         }}
