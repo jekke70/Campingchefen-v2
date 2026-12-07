@@ -18,6 +18,10 @@
           "type": "boolean",
           "description": "Whether Campingchefen Plus is unlocked."
         },
+        "isAllAccessPlus": {
+          "type": "boolean",
+          "description": "Whether Crazy Camper All-Access Plus is unlocked across all Crazy Camper apps."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",

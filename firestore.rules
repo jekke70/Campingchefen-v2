@@ -44,11 +44,12 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'isPlus', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'isPlus', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'isPlus', 'isAllAccessPlus', 'updatedAt'])
         && data.uid is string
         && data.uid.size() <= 128
         && data.uid == userId
         && data.isPlus is bool
+        && (!('isAllAccessPlus' in data) || data.isAllAccessPlus is bool)
         && data.updatedAt == request.time
         && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100));
     }
@@ -74,16 +75,25 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get: if isValidId(userId) && isOwner(userId);
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if false;
       allow create: if isValidId(userId)
-        && isOwner(userId)
-        && isValidUserProfile(incoming(), userId);
+        && isValidUserProfile(incoming(), userId)
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().isPlus == false
+            && (!('isAllAccessPlus' in incoming()) || incoming().isAllAccessPlus == false)
+          )
+        );
       allow update: if isValidId(userId)
-        && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().uid == existing().uid
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'isPlus', 'updatedAt']);
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'isPlus', 'isAllAccessPlus', 'updatedAt']))
+          || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
       allow delete: if false;
     }
 

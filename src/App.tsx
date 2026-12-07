@@ -8,6 +8,8 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User as FirebaseAuth
 import {
   auth,
   googleProvider,
+  checkUserFirestorePlus,
+  subscribeUserFirestorePlus,
   checkUserPlusGrant,
   subscribeOwnPlusGrant,
   subscribePlusGrants,
@@ -1654,43 +1656,78 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // Live real-time listener on the signed-in Google user's deterministic Plus grant document (plusGrants/{sha256(email)})
+  // Live real-time listeners on signed-in Google user's Firestore Plus access:
+  // 1) users/{uid}.isAllAccessPlus === true || users/{uid}.isPlus === true (shared campsite-swe + app DB)
+  // 2) plusGrants/{sha256(email)}.active === true (admin email grants)
   useEffect(() => {
-    if (!user || !user.emailVerified || !user.email) {
+    if (!user || !user.uid) {
       setPlusUnlockedByGoogleGrant(false);
       setPlusGrantCheckStatus({ checking: false, error: null });
       return;
     }
 
+    const signedUid = user.uid;
     const signedEmail = user.email;
-    setPlusGrantCheckStatus({ checking: true, error: null });
-    const unsubscribe = subscribeOwnPlusGrant(
-      signedEmail,
-      (hasActivePlus) => {
-        setPlusGrantCheckStatus({ checking: false, error: null });
-        if (hasActivePlus) {
-          const wasUnlocked = isPlusUnlockedRef.current;
-          setIsPlusUnlocked(true);
-          setPlusUnlockedByGoogleGrant(true);
-          localStorage.setItem('campingchefen_plus_unlocked', 'true');
-          setShowPlusModal(false);
-          if (!wasUnlocked) {
-            addLog(`👑 Campingchefen Plus aktiverades automatiskt via Google-kontot (${signedEmail})!`, 'success');
-            soundFX.playCash();
-          }
-        } else {
-          setPlusUnlockedByGoogleGrant(false);
+    let hasUserDocPlus = false;
+    let hasEmailGrantPlus = false;
+
+    const applyCombinedPlusState = () => {
+      const hasAnyCloudPlus = hasUserDocPlus || hasEmailGrantPlus;
+      setPlusGrantCheckStatus({ checking: false, error: null });
+      if (hasAnyCloudPlus) {
+        const wasUnlocked = isPlusUnlockedRef.current;
+        setIsPlusUnlocked(true);
+        setPlusUnlockedByGoogleGrant(true);
+        localStorage.setItem('campingchefen_plus_unlocked', 'true');
+        setShowPlusModal(false);
+        if (!wasUnlocked) {
+          addLog(
+            `👑 Campingchefen Plus aktiverades automatiskt via Google-kontot (${signedEmail || signedUid})!`,
+            'success'
+          );
+          soundFX.playCash();
         }
-      },
-      () => {
+      } else {
+        setPlusUnlockedByGoogleGrant(false);
+      }
+    };
+
+    const handleListenerError = () => {
+      if (!hasUserDocPlus && !hasEmailGrantPlus) {
         setPlusGrantCheckStatus({
           checking: false,
           error: 'Kunde inte verifiera Plus-status mot Firestore just nu. Försök igen om en stund.'
         });
       }
+    };
+
+    setPlusGrantCheckStatus({ checking: true, error: null });
+
+    const unsubUserDoc = subscribeUserFirestorePlus(
+      signedUid,
+      (active) => {
+        hasUserDocPlus = active;
+        applyCombinedPlusState();
+      },
+      handleListenerError
     );
 
-    return () => unsubscribe();
+    const unsubEmailGrant =
+      user.emailVerified && signedEmail
+        ? subscribeOwnPlusGrant(
+            signedEmail,
+            (active) => {
+              hasEmailGrantPlus = active;
+              applyCombinedPlusState();
+            },
+            handleListenerError
+          )
+        : () => {};
+
+    return () => {
+      unsubUserDoc();
+      unsubEmailGrant();
+    };
   }, [user?.uid, user?.email, user?.emailVerified]);
 
   // Admin-only live subscription to manual Plus grants in Firestore when Admin modal is open
@@ -1981,24 +2018,30 @@ export default function App() {
         `✅ Inloggad med Google som ${result.user.displayName || signedEmail}`,
         'success'
       );
-      if (signedEmail && result.user.emailVerified) {
-        try {
-          const hasPlusGrant = await checkUserPlusGrant(signedEmail);
-          if (hasPlusGrant) {
-            const wasUnlocked = isPlusUnlocked;
-            setIsPlusUnlocked(true);
-            setPlusUnlockedByGoogleGrant(true);
-            localStorage.setItem('campingchefen_plus_unlocked', 'true');
-            setShowPlusModal(false);
-            if (!wasUnlocked) {
-              setShowThankYouModal(true);
-              soundFX.playCash();
-            }
-            addLog(`👑 Campingchefen Plus aktiverades automatiskt via Google-kontot (${signedEmail})!`, 'success');
+      try {
+        const [hasUserDocPlus, hasEmailGrantPlus] = await Promise.all([
+          checkUserFirestorePlus(result.user.uid).catch(() => false),
+          signedEmail && result.user.emailVerified
+            ? checkUserPlusGrant(signedEmail).catch(() => false)
+            : Promise.resolve(false)
+        ]);
+        if (hasUserDocPlus || hasEmailGrantPlus) {
+          const wasUnlocked = isPlusUnlocked;
+          setIsPlusUnlocked(true);
+          setPlusUnlockedByGoogleGrant(true);
+          localStorage.setItem('campingchefen_plus_unlocked', 'true');
+          setShowPlusModal(false);
+          if (!wasUnlocked) {
+            setShowThankYouModal(true);
+            soundFX.playCash();
           }
-        } catch (grantErr) {
-          console.error('Error checking Plus grant after sign-in:', grantErr);
+          addLog(
+            `👑 Campingchefen Plus aktiverades automatiskt via Google-kontot (${signedEmail || result.user.uid})!`,
+            'success'
+          );
         }
+      } catch (grantErr) {
+        console.error('Error checking Plus access after sign-in:', grantErr);
       }
     } catch (err: any) {
       console.error('Firebase Google Sign-In error:', err);
@@ -8512,6 +8555,15 @@ export default function App() {
                 )}
               </div>
 
+              <a
+                href={withLangParam('https://' + 'crazycamper.org', language)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full bg-emerald-50/70 hover:bg-emerald-100/80 text-[#1b4332] border border-emerald-200 font-medium py-2 px-3 rounded-xl text-[11px] leading-snug text-center transition-colors block"
+              >
+                {t.plusAllAccessBanner}
+              </a>
+
               {!user ? (
                 <button
                   type="button"
@@ -8534,23 +8586,28 @@ export default function App() {
                       type="button"
                       disabled={plusGrantCheckStatus.checking}
                       onClick={async () => {
-                        if (!user.email) return;
                         setPlusGrantCheckStatus({ checking: true, error: null });
                         try {
-                          const granted = await checkUserPlusGrant(user.email);
-                          if (granted) {
+                          const [hasUserDocPlus, hasEmailGrantPlus] = await Promise.all([
+                            checkUserFirestorePlus(user.uid).catch(() => false),
+                            user.email ? checkUserPlusGrant(user.email).catch(() => false) : Promise.resolve(false)
+                          ]);
+                          if (hasUserDocPlus || hasEmailGrantPlus) {
                             setIsPlusUnlocked(true);
                             setPlusUnlockedByGoogleGrant(true);
                             localStorage.setItem('campingchefen_plus_unlocked', 'true');
                             setShowPlusModal(false);
                             setShowThankYouModal(true);
                             soundFX.playCash();
-                            addLog(`👑 Campingchefen Plus aktiverades via Google-kontot (${user.email})!`, 'success');
+                            addLog(
+                              `👑 Campingchefen Plus aktiverades via Google-kontot (${user.email || user.uid})!`,
+                              'success'
+                            );
                             setPlusGrantCheckStatus({ checking: false, error: null });
                           } else {
                             setPlusGrantCheckStatus({
                               checking: false,
-                              error: `Ingen aktiv Plus-inbjudan hittades för ${user.email}.`
+                              error: `Ingen aktiv Plus-inbjudan hittades för ${user.email || user.uid}.`
                             });
                           }
                         } catch {

@@ -23,6 +23,11 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// Shared (default) Firestore database in campsite-swe where Crazy Camper All-Access Plus (users/{uid}) may live
+const sharedDefaultDb =
+  firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
+    ? getFirestore(app)
+    : null;
 
 export enum OperationType {
   CREATE = 'create',
@@ -179,6 +184,116 @@ export async function emailToGrantId(normalizedEmail: string): Promise<string> {
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
   }
   return sha256FallbackHex(normalizedEmail);
+}
+
+function hasUserDocPlusAccess(data?: Record<string, unknown>): boolean {
+  return data?.isAllAccessPlus === true || data?.isPlus === true;
+}
+
+/**
+ * Checks whether the signed-in Google user has Pro/Plus access via users/{uid} in Firestore
+ * (users/{uid}.isAllAccessPlus === true || users/{uid}.isPlus === true),
+ * checking both the shared (default) database in campsite-swe and this app's Firestore database.
+ */
+export async function checkUserFirestorePlus(uid: string): Promise<boolean> {
+  const cleanUid = uid.trim();
+  if (!cleanUid) return false;
+
+  const docPath = `users/${cleanUid}`;
+  let hasPrimaryPlus = false;
+  let hasSharedPlus = false;
+
+  if (sharedDefaultDb) {
+    try {
+      const sharedSnap = await getDoc(doc(sharedDefaultDb, 'users', cleanUid));
+      if (sharedSnap.exists() && hasUserDocPlusAccess(sharedSnap.data() as Record<string, unknown>)) {
+        hasSharedPlus = true;
+      }
+    } catch (sharedErr) {
+      // Secondary lookup against the shared (default) database may fail if not provisioned or restricted;
+      // fall through cleanly to this app's primary database.
+      console.warn('Shared campsite-swe users/{uid} check skipped:', sharedErr);
+    }
+  }
+
+  if (hasSharedPlus) return true;
+
+  try {
+    const snap = await getDoc(doc(db, 'users', cleanUid));
+    if (snap.exists() && hasUserDocPlusAccess(snap.data() as Record<string, unknown>)) {
+      hasPrimaryPlus = true;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, docPath);
+  }
+
+  return hasPrimaryPlus;
+}
+
+/**
+ * Real-time listener on users/{uid} in Firestore (checking both the shared campsite-swe default DB
+ * and this app's Firestore DB) for isAllAccessPlus === true || isPlus === true.
+ */
+export function subscribeUserFirestorePlus(
+  uid: string,
+  onUpdate: (hasActivePlus: boolean) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const cleanUid = uid.trim();
+  if (!cleanUid) {
+    onUpdate(false);
+    return () => {};
+  }
+
+  let disposed = false;
+  let primaryPlus = false;
+  let sharedPlus = false;
+  const emit = () => {
+    if (!disposed) onUpdate(primaryPlus || sharedPlus);
+  };
+
+  const docPath = `users/${cleanUid}`;
+  const unsubPrimary = onSnapshot(
+    doc(db, 'users', cleanUid),
+    snap => {
+      primaryPlus = snap.exists() && hasUserDocPlusAccess(snap.data() as Record<string, unknown>);
+      emit();
+    },
+    error => {
+      if (disposed) return;
+      try {
+        handleFirestoreError(error, OperationType.GET, docPath);
+      } catch (wrapped) {
+        if (onError) onError(wrapped as Error);
+      }
+    }
+  );
+
+  let unsubShared: Unsubscribe | null = null;
+  if (sharedDefaultDb) {
+    unsubShared = onSnapshot(
+      doc(sharedDefaultDb, 'users', cleanUid),
+      snap => {
+        sharedPlus = snap.exists() && hasUserDocPlusAccess(snap.data() as Record<string, unknown>);
+        emit();
+      },
+      sharedErr => {
+        if (disposed) return;
+        console.warn('Shared campsite-swe users/{uid} listener skipped:', sharedErr);
+        sharedPlus = false;
+        emit();
+      }
+    );
+  }
+
+  return () => {
+    disposed = true;
+    unsubPrimary();
+    if (unsubShared) {
+      unsubShared();
+      unsubShared = null;
+    }
+  };
 }
 
 /**
