@@ -22,12 +22,12 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-// Shared (default) Firestore database in campsite-swe where Crazy Camper All-Access Plus (users/{uid}) may live
-const sharedDefaultDb =
+// Shared (default) Firestore database in campsite-swe (via getFirestore(app) without firestoreDatabaseId)
+export const defaultDb = getFirestore(app);
+export const db =
   firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
-    ? getFirestore(app)
-    : null;
+    ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+    : defaultDb;
 
 export enum OperationType {
   CREATE = 'create',
@@ -200,39 +200,38 @@ export async function checkUserFirestorePlus(uid: string): Promise<boolean> {
   if (!cleanUid) return false;
 
   const docPath = `users/${cleanUid}`;
-  let hasPrimaryPlus = false;
-  let hasSharedPlus = false;
+  let hasDefaultPlus = false;
 
-  if (sharedDefaultDb) {
-    try {
-      const sharedSnap = await getDoc(doc(sharedDefaultDb, 'users', cleanUid));
-      if (sharedSnap.exists() && hasUserDocPlusAccess(sharedSnap.data() as Record<string, unknown>)) {
-        hasSharedPlus = true;
-      }
-    } catch (sharedErr) {
-      // Secondary lookup against the shared (default) database may fail if not provisioned or restricted;
-      // fall through cleanly to this app's primary database.
-      console.warn('Shared campsite-swe users/{uid} check skipped:', sharedErr);
-    }
-  }
-
-  if (hasSharedPlus) return true;
-
+  // 1. Check (default) database in campsite-swe (no firestoreDatabaseId)
   try {
-    const snap = await getDoc(doc(db, 'users', cleanUid));
-    if (snap.exists() && hasUserDocPlusAccess(snap.data() as Record<string, unknown>)) {
-      hasPrimaryPlus = true;
+    const defaultSnap = await getDoc(doc(defaultDb, 'users', cleanUid));
+    if (defaultSnap.exists() && hasUserDocPlusAccess(defaultSnap.data() as Record<string, unknown>)) {
+      hasDefaultPlus = true;
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, docPath);
+  } catch (err) {
+    console.warn('Default campsite-swe users/{uid} check error:', err);
   }
 
-  return hasPrimaryPlus;
+  if (hasDefaultPlus) return true;
+
+  // 2. Fall back to applet-specific database if different
+  if (db !== defaultDb) {
+    try {
+      const snap = await getDoc(doc(db, 'users', cleanUid));
+      if (snap.exists() && hasUserDocPlusAccess(snap.data() as Record<string, unknown>)) {
+        return true;
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, docPath);
+    }
+  }
+
+  return false;
 }
 
 /**
- * Real-time listener on users/{uid} in Firestore (checking both the shared campsite-swe default DB
- * and this app's Firestore DB) for isAllAccessPlus === true || isPlus === true.
+ * Real-time listener on users/{uid} in the (default) Firestore database of campsite-swe
+ * (via getFirestore(app) without firestoreDatabaseId) for isAllAccessPlus === true || isPlus === true.
  */
 export function subscribeUserFirestorePlus(
   uid: string,
@@ -246,17 +245,19 @@ export function subscribeUserFirestorePlus(
   }
 
   let disposed = false;
-  let primaryPlus = false;
-  let sharedPlus = false;
+  let defaultPlus = false;
+  let appletDbPlus = false;
   const emit = () => {
-    if (!disposed) onUpdate(primaryPlus || sharedPlus);
+    if (!disposed) onUpdate(defaultPlus || appletDbPlus);
   };
 
   const docPath = `users/${cleanUid}`;
-  const unsubPrimary = onSnapshot(
-    doc(db, 'users', cleanUid),
+
+  // 1. Primary listener on (default) database in campsite-swe
+  const unsubDefault = onSnapshot(
+    doc(defaultDb, 'users', cleanUid),
     snap => {
-      primaryPlus = snap.exists() && hasUserDocPlusAccess(snap.data() as Record<string, unknown>);
+      defaultPlus = snap.exists() && hasUserDocPlusAccess(snap.data() as Record<string, unknown>);
       emit();
     },
     error => {
@@ -269,18 +270,19 @@ export function subscribeUserFirestorePlus(
     }
   );
 
-  let unsubShared: Unsubscribe | null = null;
-  if (sharedDefaultDb) {
-    unsubShared = onSnapshot(
-      doc(sharedDefaultDb, 'users', cleanUid),
+  // 2. Secondary listener if applet uses a dedicated database ID
+  let unsubAppletDb: Unsubscribe | null = null;
+  if (db !== defaultDb) {
+    unsubAppletDb = onSnapshot(
+      doc(db, 'users', cleanUid),
       snap => {
-        sharedPlus = snap.exists() && hasUserDocPlusAccess(snap.data() as Record<string, unknown>);
+        appletDbPlus = snap.exists() && hasUserDocPlusAccess(snap.data() as Record<string, unknown>);
         emit();
       },
-      sharedErr => {
+      err => {
         if (disposed) return;
-        console.warn('Shared campsite-swe users/{uid} listener skipped:', sharedErr);
-        sharedPlus = false;
+        console.warn('Applet db users/{uid} listener skipped:', err);
+        appletDbPlus = false;
         emit();
       }
     );
@@ -288,10 +290,10 @@ export function subscribeUserFirestorePlus(
 
   return () => {
     disposed = true;
-    unsubPrimary();
-    if (unsubShared) {
-      unsubShared();
-      unsubShared = null;
+    unsubDefault();
+    if (unsubAppletDb) {
+      unsubAppletDb();
+      unsubAppletDb = null;
     }
   };
 }

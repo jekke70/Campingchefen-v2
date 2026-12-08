@@ -4980,17 +4980,20 @@ export default function App() {
                     </button>
                     <div className="my-1 border-t border-stone-100" />
                     {user ? (
-                      <div className="px-3 py-1.5 flex items-center justify-between gap-2">
-                        <span className="font-semibold text-stone-700 truncate">{user.displayName || user.email}</span>
-                        <button
-                          onClick={() => {
-                            handleSignOut();
-                            setIsMoreMenuOpen(false);
-                          }}
-                          className="text-red-600 hover:underline text-[11px] font-bold cursor-pointer shrink-0"
-                        >
-                          {t.logout}
-                        </button>
+                      <div className="px-3 py-2 bg-stone-50 rounded-lg mx-1.5 flex flex-col gap-1 border border-stone-200">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] uppercase font-bold text-stone-500">{t.loggedInAs}</span>
+                          <button
+                            onClick={() => {
+                              handleSignOut();
+                              setIsMoreMenuOpen(false);
+                            }}
+                            className="text-red-600 hover:underline text-[11px] font-bold cursor-pointer shrink-0"
+                          >
+                            {t.logout}
+                          </button>
+                        </div>
+                        <span className="font-bold text-stone-800 truncate text-xs">{user.displayName || user.email}</span>
                       </div>
                     ) : (
                       <button
@@ -4999,7 +5002,7 @@ export default function App() {
                           setShowLoginModal(true);
                           setIsMoreMenuOpen(false);
                         }}
-                        className="px-3 py-2 text-left hover:bg-stone-50 flex items-center gap-2 font-semibold text-stone-800 cursor-pointer"
+                        className="px-3 py-2 text-left hover:bg-stone-50 flex items-center gap-2 font-bold text-[#1b4332] cursor-pointer"
                       >
                         <span>🔐 {t.loginGoogle}</span>
                       </button>
@@ -5042,6 +5045,33 @@ export default function App() {
 
           {/* Row 1 Right on mobile (< 640px), Right end on sm+: Language Flag Switcher + Mobile Hamburger */}
           <div className="order-2 sm:order-3 lg:order-4 flex items-center gap-1.5 shrink-0">
+            {/* Google Login / Account Status in Header */}
+            {user ? (
+              <button
+                type="button"
+                onClick={() => setShowLoginModal(true)}
+                className="bg-[#e9f5ec] hover:bg-[#d8f3dc] border border-[#52b788]/60 text-[#1b4332] font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors max-w-[125px] sm:max-w-[180px] shrink-0"
+                title={`${t.loggedInAs}: ${user.email}`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                <span className="truncate text-[11px] sm:text-xs">{user.displayName || user.email?.split('@')[0]}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginError(null);
+                  setShowLoginModal(true);
+                }}
+                className="bg-white hover:bg-stone-50 border border-stone-300 text-[#1b4332] font-bold px-2 sm:px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 cursor-pointer shadow-2xs transition-colors shrink-0"
+                title={t.loginGoogle}
+              >
+                <span>🔐</span>
+                <span className="hidden sm:inline">{t.loginGoogle}</span>
+                <span className="sm:hidden">{t.loginShort}</span>
+              </button>
+            )}
+
             {/* Flag Language Selector */}
             <div className="relative">
               <button
@@ -5320,15 +5350,21 @@ export default function App() {
               </button>
 
               {user ? (
-                <button
-                  onClick={() => {
-                    handleSignOut();
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className="bg-stone-100 text-stone-700 font-semibold px-2.5 py-1.5 rounded-xl cursor-pointer truncate"
-                >
-                  {t.logout} ({user.displayName || user.email})
-                </button>
+                <div className="w-full bg-stone-100 border border-stone-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 truncate">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                    <span className="text-stone-700 font-bold truncate text-xs">{user.displayName || user.email}</span>
+                  </div>
+                  <button
+                    onClick={() => {
+                      handleSignOut();
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className="text-red-600 hover:underline text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    {t.logout}
+                  </button>
+                </div>
               ) : (
                 <button
                   onClick={() => {
@@ -5336,9 +5372,10 @@ export default function App() {
                     setShowLoginModal(true);
                     setIsMobileMenuOpen(false);
                   }}
-                  className="bg-stone-100 text-stone-800 font-semibold px-2.5 py-1.5 rounded-xl cursor-pointer"
+                  className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold px-3 py-2 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-colors text-xs"
                 >
-                  🔐 {t.loginGoogle}
+                  <span>🔐</span>
+                  <span>{t.loginGoogle}</span>
                 </button>
               )}
 
@@ -8571,56 +8608,68 @@ export default function App() {
                     setShowPlusModal(false);
                     setShowLoginModal(true);
                   }}
-                  className="w-full bg-stone-100 hover:bg-stone-200 text-[#1b4332] border border-stone-300 font-bold py-2.5 px-3 rounded-xl text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+                  className="w-full bg-white hover:bg-stone-50 text-[#1b4332] border-2 border-[#1b4332]/25 hover:border-[#1b4332]/50 font-bold py-2.5 px-3 rounded-xl text-xs cursor-pointer transition-all flex items-center justify-center gap-2 shadow-xs"
                 >
-                  <span>🔐</span>
-                  <span>Redan inbjuden till Plus? Logga in med Google</span>
+                  <span className="text-sm">🔐</span>
+                  <span>{t.alreadyHavePlusLogin}</span>
                 </button>
               ) : (
                 <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 flex flex-col gap-2 text-xs">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-stone-600 truncate">
-                      Inloggad: <strong className="text-[#1b4332]">{user.email}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      disabled={plusGrantCheckStatus.checking}
-                      onClick={async () => {
-                        setPlusGrantCheckStatus({ checking: true, error: null });
-                        try {
-                          const [hasUserDocPlus, hasEmailGrantPlus] = await Promise.all([
-                            checkUserFirestorePlus(user.uid).catch(() => false),
-                            user.email ? checkUserPlusGrant(user.email).catch(() => false) : Promise.resolve(false)
-                          ]);
-                          if (hasUserDocPlus || hasEmailGrantPlus) {
-                            setIsPlusUnlocked(true);
-                            setPlusUnlockedByGoogleGrant(true);
-                            localStorage.setItem('campingchefen_plus_unlocked', 'true');
-                            setShowPlusModal(false);
-                            setShowThankYouModal(true);
-                            soundFX.playCash();
-                            addLog(
-                              `👑 Campingchefen Plus aktiverades via Google-kontot (${user.email || user.uid})!`,
-                              'success'
-                            );
-                            setPlusGrantCheckStatus({ checking: false, error: null });
-                          } else {
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="text-stone-600 truncate">
+                        {t.loggedInAs}: <strong className="text-[#1b4332]">{user.displayName || user.email}</strong>
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 ml-auto">
+                      <button
+                        type="button"
+                        disabled={plusGrantCheckStatus.checking}
+                        onClick={async () => {
+                          setPlusGrantCheckStatus({ checking: true, error: null });
+                          try {
+                            const [hasUserDocPlus, hasEmailGrantPlus] = await Promise.all([
+                              checkUserFirestorePlus(user.uid).catch(() => false),
+                              user.email ? checkUserPlusGrant(user.email).catch(() => false) : Promise.resolve(false)
+                            ]);
+                            if (hasUserDocPlus || hasEmailGrantPlus) {
+                              setIsPlusUnlocked(true);
+                              setPlusUnlockedByGoogleGrant(true);
+                              localStorage.setItem('campingchefen_plus_unlocked', 'true');
+                              setShowPlusModal(false);
+                              setShowThankYouModal(true);
+                              soundFX.playCash();
+                              addLog(
+                                `👑 Campingchefen Plus aktiverades via Google-kontot (${user.email || user.uid})!`,
+                                'success'
+                              );
+                              setPlusGrantCheckStatus({ checking: false, error: null });
+                            } else {
+                              setPlusGrantCheckStatus({
+                                checking: false,
+                                error: `${t.noActivePlusFound} (${user.email || user.uid}).`
+                              });
+                            }
+                          } catch {
                             setPlusGrantCheckStatus({
                               checking: false,
-                              error: `Ingen aktiv Plus-inbjudan hittades för ${user.email || user.uid}.`
+                              error: t.checkPlusError
                             });
                           }
-                        } catch {
-                          setPlusGrantCheckStatus({
-                            checking: false,
-                            error: 'Kunde inte nå Firestore just nu. Kontrollera internetanslutningen och försök igen.'
-                          });
-                        }
-                      }}
-                      className="bg-white hover:bg-stone-100 disabled:opacity-60 border border-stone-300 text-[#1b4332] font-bold px-2.5 py-1 rounded-lg text-[11px] cursor-pointer shrink-0"
-                    >
-                      {plusGrantCheckStatus.checking ? 'Kontrollerar...' : '🔄 Kontrollera Plus'}
-                    </button>
+                        }}
+                        className="bg-white hover:bg-stone-100 disabled:opacity-60 border border-stone-300 text-[#1b4332] font-bold px-2.5 py-1 rounded-lg text-[11px] cursor-pointer shrink-0"
+                      >
+                        {plusGrantCheckStatus.checking ? '...' : `🔄 ${t.checkPlusBtn}`}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSignOut()}
+                        className="text-stone-500 hover:text-red-600 text-[11px] font-semibold underline cursor-pointer"
+                      >
+                        {t.logout}
+                      </button>
+                    </div>
                   </div>
                   {plusGrantCheckStatus.error && (
                     <p className="text-[11px] font-semibold text-red-600">{plusGrantCheckStatus.error}</p>
@@ -9081,14 +9130,24 @@ export default function App() {
       {showLoginModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
           <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-stone-200 flex flex-col gap-6 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-3xl mx-auto shadow-inner">
-              🔐
+            <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-3xl mx-auto shadow-inner">
+              {user ? '👤' : '🔐'}
             </div>
             <div className="flex flex-col gap-1.5">
-              <h2 className="text-xl font-bold text-[#1b4332]">Logga in med Google</h2>
+              <h2 className="text-xl font-bold text-[#1b4332]">
+                {user ? t.loggedInAs : t.loginModalTitle}
+              </h2>
               <p className="text-xs text-stone-500">
-                Logga in säkert med ditt Google-konto via Firebase Auth.
+                {user
+                  ? (user.displayName ? `${user.displayName} (${user.email})` : user.email)
+                  : t.loginModalDesc}
               </p>
+              {user && isPlusUnlocked && (
+                <div className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-100 border border-amber-300 py-1 px-3 rounded-full mx-auto mt-1">
+                  <span>👑</span>
+                  <span>Plus / All-Access</span>
+                </div>
+              )}
             </div>
             {loginError && (
               <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-xs font-medium text-left">
@@ -9096,20 +9155,77 @@ export default function App() {
               </div>
             )}
             <div className="flex flex-col gap-2 pt-2">
-              <button
-                type="button"
-                disabled={authInProgress}
-                onClick={handleGoogleSignIn}
-                className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] disabled:opacity-60 text-white font-bold py-3 rounded-xl shadow transition-colors text-sm cursor-pointer flex items-center justify-center gap-2"
-              >
-                <span>{authInProgress ? 'Öppnar Google-inloggning...' : 'Fortsätt med Google'}</span>
-              </button>
+              {!user ? (
+                <button
+                  type="button"
+                  disabled={authInProgress}
+                  onClick={handleGoogleSignIn}
+                  className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] disabled:opacity-60 text-white font-bold py-3 rounded-xl shadow transition-colors text-sm cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <span>{authInProgress ? '...' : t.loginGoogleContinue}</span>
+                </button>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    disabled={plusGrantCheckStatus.checking}
+                    onClick={async () => {
+                      setPlusGrantCheckStatus({ checking: true, error: null });
+                      try {
+                        const [hasUserDocPlus, hasEmailGrantPlus] = await Promise.all([
+                          checkUserFirestorePlus(user.uid).catch(() => false),
+                          user.email ? checkUserPlusGrant(user.email).catch(() => false) : Promise.resolve(false)
+                        ]);
+                        if (hasUserDocPlus || hasEmailGrantPlus) {
+                          setIsPlusUnlocked(true);
+                          setPlusUnlockedByGoogleGrant(true);
+                          localStorage.setItem('campingchefen_plus_unlocked', 'true');
+                          setShowLoginModal(false);
+                          setShowThankYouModal(true);
+                          soundFX.playCash();
+                          addLog(
+                            `👑 Campingchefen Plus aktiverades via Google-kontot (${user.email || user.uid})!`,
+                            'success'
+                          );
+                          setPlusGrantCheckStatus({ checking: false, error: null });
+                        } else {
+                          setPlusGrantCheckStatus({
+                            checking: false,
+                            error: `${t.noActivePlusFound} (${user.email || user.uid}).`
+                          });
+                        }
+                      } catch {
+                        setPlusGrantCheckStatus({
+                          checking: false,
+                          error: t.checkPlusError
+                        });
+                      }
+                    }}
+                    className="w-full bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-bold py-2.5 rounded-xl shadow text-xs cursor-pointer"
+                  >
+                    {plusGrantCheckStatus.checking ? '...' : `🔄 ${t.checkPlusBtn}`}
+                  </button>
+                  {plusGrantCheckStatus.error && (
+                    <p className="text-[11px] font-semibold text-red-600">{plusGrantCheckStatus.error}</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSignOut();
+                      setShowLoginModal(false);
+                    }}
+                    className="w-full bg-stone-100 hover:bg-stone-200 text-red-700 font-bold py-2.5 rounded-xl text-xs cursor-pointer"
+                  >
+                    {t.logout}
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => setShowLoginModal(false)}
                 className="text-stone-500 hover:text-stone-700 text-xs font-semibold py-2 cursor-pointer"
               >
-                Avbryt
+                {t.cancelBtn}
               </button>
             </div>
           </div>
