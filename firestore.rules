@@ -22,6 +22,10 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    function isAuthOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -44,10 +48,11 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'isPlus', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'isPlus', 'isAllAccessPlus', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'isPlus', 'isAllAccessPlus', 'updatedAt'])
         && data.uid is string
         && data.uid.size() <= 128
         && data.uid == userId
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
         && data.isPlus is bool
         && (!('isAllAccessPlus' in data) || data.isAllAccessPlus is bool)
         && data.updatedAt == request.time
@@ -75,14 +80,14 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow get: if isValidId(userId) && (isAuthOwner(userId) || isAdmin());
       allow list: if false;
       allow create: if isValidId(userId)
         && isValidUserProfile(incoming(), userId)
         && (
           isAdmin()
           || (
-            isOwner(userId)
+            isAuthOwner(userId)
             && incoming().isPlus == false
             && (!('isAllAccessPlus' in incoming()) || incoming().isAllAccessPlus == false)
           )
@@ -91,8 +96,8 @@ service cloud.firestore {
         && isValidUserProfile(incoming(), userId)
         && incoming().uid == existing().uid
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'isPlus', 'isAllAccessPlus', 'updatedAt']))
-          || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'isPlus', 'isAllAccessPlus', 'updatedAt']))
+          || (isAuthOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']))
         );
       allow delete: if false;
     }

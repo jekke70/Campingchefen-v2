@@ -191,7 +191,68 @@ function hasUserDocPlusAccess(data?: Record<string, unknown>): boolean {
 }
 
 /**
- * Checks whether the signed-in Google user has Pro/Plus access via users/{uid} in Firestore
+ * Reads and ensures a user profile document exists at users/{uid} in the shared (default)
+ * Firestore database of campsite-swe for both Google and Email/Password users.
+ * Never overwrites existing isPlus / isAllAccessPlus flags.
+ */
+export async function syncUserInDefaultDb(firebaseUser: {
+  uid: string;
+  email?: string | null;
+  displayName?: string | null;
+}): Promise<boolean> {
+  const cleanUid = firebaseUser.uid.trim();
+  if (!cleanUid) return false;
+
+  const docPath = `users/${cleanUid}`;
+  const userRef = doc(defaultDb, 'users', cleanUid);
+  const cleanEmail = (firebaseUser.email || '').trim().toLowerCase().slice(0, 120);
+  const cleanDisplayName = (firebaseUser.displayName || (cleanEmail ? cleanEmail.split('@')[0] : '')).trim().slice(0, 100);
+
+  let snap;
+  try {
+    snap = await getDoc(userRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, docPath);
+  }
+
+  if (!snap.exists()) {
+    const createPayload: Record<string, unknown> = {
+      uid: cleanUid,
+      isPlus: false,
+      isAllAccessPlus: false,
+      updatedAt: serverTimestamp(),
+    };
+    if (cleanEmail) createPayload.email = cleanEmail;
+    if (cleanDisplayName) createPayload.displayName = cleanDisplayName;
+    try {
+      await setDoc(userRef, createPayload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, docPath);
+    }
+    return false;
+  }
+
+  const existingData = snap.data() as Record<string, unknown>;
+  const needsEmailUpdate = Boolean(cleanEmail && existingData.email !== cleanEmail);
+  const needsNameUpdate = Boolean(cleanDisplayName && existingData.displayName !== cleanDisplayName);
+  if (needsEmailUpdate || needsNameUpdate) {
+    const updatePayload: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    if (cleanEmail) updatePayload.email = cleanEmail;
+    if (cleanDisplayName) updatePayload.displayName = cleanDisplayName;
+    try {
+      await updateDoc(userRef, updatePayload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, docPath);
+    }
+  }
+
+  return hasUserDocPlusAccess(existingData);
+}
+
+/**
+ * Checks whether the signed-in user has Pro/Plus access via users/{uid} in Firestore
  * (users/{uid}.isAllAccessPlus === true || users/{uid}.isPlus === true),
  * checking both the shared (default) database in campsite-swe and this app's Firestore database.
  */

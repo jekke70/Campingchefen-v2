@@ -9,6 +9,11 @@
           "type": "string",
           "description": "Firebase Auth UID of the user."
         },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Email address associated with the account."
+        },
         "displayName": {
           "type": "string",
           "maxLength": 100,
