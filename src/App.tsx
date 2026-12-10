@@ -1303,6 +1303,26 @@ export default function App() {
     /iphone|ipad|ipod/.test(ua) ||
     (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isAndroidDevice = /android/.test(ua);
+  const [isAndroidTwaSession] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const fromAndroidApp = typeof document !== 'undefined' && document.referrer.startsWith('android-app://');
+      if (fromAndroidApp) {
+        sessionStorage.setItem('campingchefen_android_twa', 'true');
+        return true;
+      }
+      return sessionStorage.getItem('campingchefen_android_twa') === 'true';
+    } catch {
+      return typeof document !== 'undefined' && document.referrer.startsWith('android-app://');
+    }
+  });
+  const isAndroidInstalledOrTwa =
+    isAndroidTwaSession ||
+    (isAndroidDevice &&
+      (isAppInstalled ||
+        (typeof window !== 'undefined' &&
+          (window.matchMedia('(display-mode: fullscreen)').matches ||
+            window.matchMedia('(display-mode: minimal-ui)').matches))));
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -8592,14 +8612,21 @@ export default function App() {
                 )}
               </div>
 
-              <a
-                href={withLangParam('https://' + 'crazycamper.org', language)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full bg-emerald-50/70 hover:bg-emerald-100/80 text-[#1b4332] border border-emerald-200 font-medium py-2 px-3 rounded-xl text-[11px] leading-snug text-center transition-colors block"
-              >
-                {t.plusAllAccessBanner}
-              </a>
+              {!isPlusUnlocked && !isAndroidInstalledOrTwa && (
+                <div className="w-full bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 flex flex-col gap-2 text-center">
+                  <p className="text-[11px] leading-snug text-[#1b4332] font-medium">
+                    {t.plusAllAccessBanner}
+                  </p>
+                  <a
+                    href={withLangParam('https://' + 'crazycamper.org/#all-access', language)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full bg-[#1b4332] hover:bg-[#2d6a4f] text-white font-bold py-2 px-3 rounded-lg text-xs transition-colors shadow-xs flex items-center justify-center gap-1"
+                  >
+                    <span>{t.plusAllAccessBtn}</span>
+                  </a>
+                </div>
+              )}
 
               {!user ? (
                 <button

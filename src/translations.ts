@@ -104,6 +104,7 @@ export interface AppTranslation {
   plusActivateCodeBtn: string;
   plusCodeInvalidError: string;
   plusAllAccessBanner: string;
+  plusAllAccessBtn: string;
   plusSuccessModalTitle: string;
   plusSuccessModalDesc: string;
   plusSuccessEcoTitle: string;
@@ -261,7 +262,8 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusCodePlaceholder: 'Har du en kampanjkod? Ange den här...',
     plusActivateCodeBtn: 'Aktivera kod',
     plusCodeInvalidError: 'Ogiltig kampanjkod. Kontrollera stavningen eller uppgradera direkt via Stripe.',
-    plusAllAccessBanner: 'Ingår i Crazy Camper All-Access Plus (129 kr/år) – lås upp alla 20 appar på crazycamper.org ↗',
+    plusAllAccessBanner: 'Vill du låsa upp alla appar och spel i Crazy Camper-familjen? Ta del av vårt fördelaktiga paketpris med All-Access Plus och spara upp till 65 %!',
+    plusAllAccessBtn: 'Se paketpris på crazycamper.org ↗',
     plusSuccessModalTitle: 'Tack för ditt köp av Campingchefen Plus! 🎉',
     plusSuccessModalDesc: 'Ditt konto är nu permanent uppgraderat med alla svenska campingar, VIP-anläggningar och +15 % extra startkapital.',
     plusSuccessEcoTitle: 'Utforska hela Crazy Camper!',
@@ -413,7 +415,8 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusCodePlaceholder: 'Have a promo code? Enter it here...',
     plusActivateCodeBtn: 'Activate code',
     plusCodeInvalidError: 'Invalid promo code. Please check your spelling or upgrade directly via Stripe.',
-    plusAllAccessBanner: 'Included in Crazy Camper All-Access Plus (129 SEK/year) – unlock all 20 apps at crazycamper.org ↗',
+    plusAllAccessBanner: 'Want to unlock all apps and games in the Crazy Camper family? Get our great bundle price with All-Access Plus and save up to 65%!',
+    plusAllAccessBtn: 'See bundle price at crazycamper.org ↗',
     plusSuccessModalTitle: 'Thank you for purchasing Campingchefen Plus! 🎉',
     plusSuccessModalDesc: 'Your account is permanently upgraded with all Swedish campsites, VIP facilities, and +15% extra starting capital.',
     plusSuccessEcoTitle: 'Explore all of Crazy Camper!',
@@ -565,7 +568,8 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusCodePlaceholder: 'Haben Sie einen Gutscheincode? Hier eingeben...',
     plusActivateCodeBtn: 'Code aktivieren',
     plusCodeInvalidError: 'Ungültiger Code. Bitte Schreibweise prüfen oder direkt via Stripe freischalten.',
-    plusAllAccessBanner: 'Enthalten in Crazy Camper All-Access Plus (129 SEK/Jahr) – alle 20 Apps auf crazycamper.org freischalten ↗',
+    plusAllAccessBanner: 'Möchtest du alle Apps und Spiele der Crazy Camper-Familie freischalten? Nutze unseren günstigen Paketpreis mit All-Access Plus und spare bis zu 65 %!',
+    plusAllAccessBtn: 'Paketpreis auf crazycamper.org ansehen ↗',
     plusSuccessModalTitle: 'Vielen Dank für Ihren Kauf von Campingchefen Plus! 🎉',
     plusSuccessModalDesc: 'Ihr Konto ist dauerhaft aufgewertet mit allen Plätzen, VIP-Gebäuden und +15 % Startkapital.',
     plusSuccessEcoTitle: 'Entdecken Sie ganz Crazy Camper!',
@@ -717,7 +721,8 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusCodePlaceholder: 'Heb je een promotiecode? Vul hem hier in...',
     plusActivateCodeBtn: 'Code activeren',
     plusCodeInvalidError: 'Ongeldige code. Controleer de spelling of ontgrendel direct via Stripe.',
-    plusAllAccessBanner: 'Inbegrepen bij Crazy Camper All-Access Plus (129 SEK/jaar) – ontgrendel alle 20 apps op crazycamper.org ↗',
+    plusAllAccessBanner: 'Wil je alle apps en games in de Crazy Camper-familie ontgrendelen? Profiteer van onze voordelige pakketprijs met All-Access Plus en bespaar tot 65%!',
+    plusAllAccessBtn: 'Bekijk pakketprijs op crazycamper.org ↗',
     plusSuccessModalTitle: 'Bedankt voor je aankoop van Campingchefen Plus! 🎉',
     plusSuccessModalDesc: 'Je account is permanent geüpgraded met alle campings, VIP-voorzieningen en +15% startkapitaal.',
     plusSuccessEcoTitle: 'Ontdek heel Crazy Camper!',
@@ -869,7 +874,8 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusCodePlaceholder: 'Vous avez un code promo ? Entrez-le ici...',
     plusActivateCodeBtn: 'Activer le code',
     plusCodeInvalidError: 'Code promotionnel invalide. Vérifiez l’orthographe ou achetez directement via Stripe.',
-    plusAllAccessBanner: 'Inclus dans Crazy Camper All-Access Plus (129 SEK/an) – débloquez les 20 applis sur crazycamper.org ↗',
+    plusAllAccessBanner: 'Vous voulez débloquer toutes les applis et tous les jeux de la famille Crazy Camper ? Profitez de notre tarif groupé avantageux avec All-Access Plus et économisez jusqu’à 65 % !',
+    plusAllAccessBtn: 'Voir le tarif groupé sur crazycamper.org ↗',
     plusSuccessModalTitle: 'Merci pour votre achat de Campingchefen Plus ! 🎉',
     plusSuccessModalDesc: 'Votre compte est mis à niveau de façon permanente avec tous les campings, installations VIP et +15 % de capital initial.',
     plusSuccessEcoTitle: 'Découvrez tout Crazy Camper !',
@@ -1021,7 +1027,8 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusCodePlaceholder: 'Hai un codice promozionale? Inseriscilo qui...',
     plusActivateCodeBtn: 'Attiva codice',
     plusCodeInvalidError: 'Codice non valido. Controlla l’ortografia o effettua l’upgrade direttamente con Stripe.',
-    plusAllAccessBanner: 'Incluso in Crazy Camper All-Access Plus (129 SEK/anno) – sblocca tutte le 20 app su crazycamper.org ↗',
+    plusAllAccessBanner: 'Vuoi sbloccare tutte le app e i giochi della famiglia Crazy Camper? Approfitta del nostro vantaggioso prezzo pacchetto con All-Access Plus e risparmia fino al 65%!',
+    plusAllAccessBtn: 'Vedi il prezzo pacchetto su crazycamper.org ↗',
     plusSuccessModalTitle: 'Grazie per aver acquistato Campingchefen Plus! 🎉',
     plusSuccessModalDesc: 'Il tuo account è aggiornato in modo permanente con tutti i campeggi, le strutture VIP e il +15% di capitale iniziale.',
     plusSuccessEcoTitle: 'Esplora l’universo Crazy Camper!',
@@ -1173,7 +1180,8 @@ export const TRANSLATIONS: Record<Language, AppTranslation> = {
     plusCodePlaceholder: '¿Tienes un código promocional? Ingrésalo aquí...',
     plusActivateCodeBtn: 'Activar código',
     plusCodeInvalidError: 'Código no válido. Revisa cómo está escrito o compra directamente en Stripe.',
-    plusAllAccessBanner: 'Incluido en Crazy Camper All-Access Plus (129 SEK/año) – desbloquea las 20 apps en crazycamper.org ↗',
+    plusAllAccessBanner: '¿Quieres desbloquear todas las apps y juegos de la familia Crazy Camper? Aprovecha nuestro ventajoso precio de paquete con All-Access Plus y ahorra hasta un 65 %!',
+    plusAllAccessBtn: 'Ver precio de paquete en crazycamper.org ↗',
     plusSuccessModalTitle: '¡Gracias por comprar Campingchefen Plus! 🎉',
     plusSuccessModalDesc: 'Tu cuenta ha sido mejorada de forma permanente con todos los campings, instalaciones VIP y un +15 % de capital inicial.',
     plusSuccessEcoTitle: '¡Explora todo Crazy Camper!',
